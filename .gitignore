@@ -1,0 +1,7 @@
+node_modules/
+npm-debug.log*
+.DS_Store
+*.log
+
+# Large source archive (not needed at runtime)
+zipFile.zip

@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls -la \"C:/Users/Soham/Downloads/SquirrelSpace_FULL_HANDOFF_061026_0529pm/\" 2>/dev/null; echo \"---DOWNLOADS---\"; ls -la \"C:/Users/Soham/Downloads/\" | grep -i squirrel)",
+      "Bash(export PYTHONIOENCODING=utf-8)",
+      "Bash(python -c ' *)",
+      "WebFetch(domain:script.google.com)",
+      "Bash(node --check code.gs)",
+      "Bash(cp code.gs /tmp/code_check.js)",
+      "Bash(node --check /tmp/code_check.js)"
+    ]
+  }
+}
