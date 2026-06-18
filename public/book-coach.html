@@ -338,7 +338,7 @@ function ssSubmitIntake(e){
     'Become a free member (newsletter): '+member+'\n';
   /* Capture to Google Sheet + email (non-blocking). */
   var isMember=new URLSearchParams(window.location.search).get('flow')==='member';
-  ssCapture(isMember?'member':'coach', {
+  ssCapture(isMember?'member':'coach_request', {
     first:first, last:last, email:email, service:service,
     identity:identity, reason:reason, member:member
   });
@@ -392,7 +392,7 @@ function ssSubmitIntake(e){
 <script>
 /* === SQUIRREL SPACE DATA CAPTURE === */
 /* Paste your Google Apps Script Web App URL between the quotes (see CAPTURE_GoogleAppsScript.gs). */
-var SS_CAPTURE_URL = "";
+var SS_CAPTURE_URL = "https://script.google.com/macros/s/AKfycbzBwqsk0KoV59pVJnBab0DH-CSeD1iXc00Sp8J5N-E/dev";
 function ssCapture(type, fields){
   try{
     var payload = Object.assign({type:type, page:location.href, referrer:document.referrer}, fields||{});

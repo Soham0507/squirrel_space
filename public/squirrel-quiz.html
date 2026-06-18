@@ -293,6 +293,22 @@
 </div>
 
 <script>
+var SS_CAPTURE_URL = "https://script.google.com/macros/s/AKfycbzBwqsk0KoV59pVJnBab0DH-CSeD1iXc00Sp8J5N-E/dev";
+function ssCapture(type, fields){
+  var payload = Object.assign({type: type, timestamp: new Date().toISOString()}, fields);
+  if(SS_CAPTURE_URL){
+    fetch(SS_CAPTURE_URL, {method:'POST', mode:'no-cors',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(payload)}).catch(function(){});
+  }
+  var mailto='emily@squirrel-space.com';
+  if(['member','coach_request','contact','reach_out','employer_inquiry','sponsor_request','donation'].includes(type)){
+    var subject=encodeURIComponent('New '+type+' submission');
+    var body=encodeURIComponent(JSON.stringify(payload,null,2));
+    var a=document.createElement('a');a.href='mailto:'+mailto+'?subject='+subject+'&body='+body;
+  }
+}
+
 /* ============================================================
    WHICH SQUIRREL ARE YOU? — quiz + lead-gen funnel
    ------------------------------------------------------------
@@ -747,7 +763,7 @@ function submitLead(){
     interests: interests.slice(),
     capturedAt: new Date().toISOString()
   };
-  console.log('LEAD →', lead); // TODO: replace with real submission (see Velo guide)
+  ssCapture('quiz_lead', {email:lead.email, squirrelType:lead.squirrelType, selfId:lead.selfId, interests:lead.interests.join(','), otherDescription:lead.otherDescription});
   msg.textContent = "🌰 On its way! Check your inbox shortly.";
   msg.style.color = "var(--orange-deep)";
   document.getElementById('leadEmail').value = '';

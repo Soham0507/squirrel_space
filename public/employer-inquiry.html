@@ -318,7 +318,7 @@ a.more:hover{color:var(--canary)}
 <script>
 function ssEmployer(e){e.preventDefault();
   var n=document.getElementById('e_name').value,co=document.getElementById('e_co').value,em=document.getElementById('e_email').value,i=document.getElementById('e_int').value,m=document.getElementById('e_msg').value;
-  ssCapture('employer',{name:n,company:co,email:em,interest:i,message:m});
+  ssCapture('employer_inquiry',{name:n,company:co,email:em,interest:i,message:m});
   var body='Name: '+n+'\nCompany: '+co+'\nWork email: '+em+'\nInterested in: '+i+'\n\nTeam & goals:\n'+m;
   window.location.href='mailto:emily@squirrel-space.com?cc=info@squirrel-space.com&subject='+encodeURIComponent('Squirrel Space employer inquiry — '+co)+'&body='+encodeURIComponent(body);
   return false;}
@@ -326,7 +326,7 @@ function ssEmployer(e){e.preventDefault();
 <script>
 /* === SQUIRREL SPACE DATA CAPTURE === */
 /* Paste your Google Apps Script Web App URL between the quotes (see CAPTURE_GoogleAppsScript.gs). */
-var SS_CAPTURE_URL = "";
+var SS_CAPTURE_URL = "https://script.google.com/macros/s/AKfycbzBwqsk0KoV59pVJnBab0DH-CSeD1iXc00Sp8J5N-E/dev";
 function ssCapture(type, fields){
   try{
     var payload = Object.assign({type:type, page:location.href, referrer:document.referrer}, fields||{});
