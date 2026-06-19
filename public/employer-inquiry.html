@@ -319,8 +319,8 @@ a.more:hover{color:var(--canary)}
 function ssEmployer(e){e.preventDefault();
   var n=document.getElementById('e_name').value,co=document.getElementById('e_co').value,em=document.getElementById('e_email').value,i=document.getElementById('e_int').value,m=document.getElementById('e_msg').value;
   ssCapture('employer_inquiry',{name:n,company:co,email:em,interest:i,message:m});
-  var body='Name: '+n+'\nCompany: '+co+'\nWork email: '+em+'\nInterested in: '+i+'\n\nTeam & goals:\n'+m;
-  window.location.href='mailto:emily@squirrel-space.com?cc=info@squirrel-space.com&subject='+encodeURIComponent('Squirrel Space employer inquiry — '+co)+'&body='+encodeURIComponent(body);
+  var card=document.querySelector('.form-card');
+  if(card){card.innerHTML='<div class="center" style="padding:48px 20px"><span class="eyebrow">Inquiry received 🐿️</span><h2 style="font-size:24px;margin:10px 0 14px">Thank you, '+n+'!</h2><p style="color:var(--ink);max-width:440px;margin:0 auto">We received your inquiry from <b>'+co+'</b> and will follow up at <b>'+em+'</b> within one business day.</p></div>';}
   return false;}
 </script></div></div></section>
 <script>

@@ -318,8 +318,8 @@ a.more:hover{color:var(--canary)}
 function ssReach(e){e.preventDefault();
   var n=document.getElementById('r_name').value,em=document.getElementById('r_email').value,m=document.getElementById('r_msg').value;
   ssCapture('reach_out',{name:n,email:em,message:m});
-  var body='Name: '+n+'\nEmail: '+em+'\n\nSupport requested:\n'+m;
-  window.location.href='mailto:emily@squirrel-space.com?cc=info@squirrel-space.com&subject='+encodeURIComponent('Squirrel Space reach-out — '+n)+'&body='+encodeURIComponent(body);
+  var card=document.querySelector('.form-card');
+  if(card){card.innerHTML='<div class="center" style="padding:48px 20px"><span class="eyebrow">Reach-out received 🐿️</span><h2 style="font-size:24px;margin:10px 0 14px">Thank you, '+n+'!</h2><p style="color:var(--ink);max-width:440px;margin:0 auto">We have your message and will reach back out to <b>'+em+'</b> within 48 hours.</p></div>';}
   return false;}
 </script></div></div></section>
 <script>

@@ -318,8 +318,8 @@ a.more:hover{color:var(--canary)}
 function ssContact(e){e.preventDefault();
   var n=document.getElementById('c_name').value,em=document.getElementById('c_email').value,m=document.getElementById('c_msg').value;
   ssCapture('contact',{name:n,email:em,message:m});
-  var body='Name: '+n+'\nEmail: '+em+'\n\nMessage:\n'+m;
-  window.location.href='mailto:emily@squirrel-space.com?cc=info@squirrel-space.com&subject='+encodeURIComponent('Squirrel Space contact — '+n)+'&body='+encodeURIComponent(body);
+  var card=document.querySelector('.form-card');
+  if(card){card.innerHTML='<div class="center" style="padding:48px 20px"><span class="eyebrow">Message sent 🐿️</span><h2 style="font-size:24px;margin:10px 0 14px">Thank you, '+n+'!</h2><p style="color:var(--ink);max-width:440px;margin:0 auto 0">We got your message and will reply to <b>'+em+'</b> within 48 hours.</p></div>';}
   return false;}
 </script><p class="center mt" style="color:var(--muted)">Or email us at <b>info@squirrel-space.com</b></p></div></div></section>
 <script>

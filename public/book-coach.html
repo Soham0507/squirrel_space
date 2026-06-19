@@ -342,11 +342,14 @@ function ssSubmitIntake(e){
     first:first, last:last, email:email, service:service,
     identity:identity, reason:reason, member:member
   });
-  var url='mailto:emily@squirrel-space.com?cc=info@squirrel-space.com'+
-    '&subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
-  window.location.href=url;
+  /* mailto removed — GAS sends confirmation email to visitor */
   /* Membership flow: after submitting, route the new member to Find Care to choose a service. */
   var isMember=new URLSearchParams(window.location.search).get('flow')==='member';
+  if(!isMember){
+    var card=document.querySelector('.form-card');
+    if(card){card.innerHTML='<div class="center" style="padding:48px 20px"><span class="eyebrow">Request received 🐿️</span><h2 style="font-size:24px;margin:10px 0 14px">Thank you, '+first+'!</h2><p style="color:var(--ink);max-width:440px;margin:0 auto 22px">We got your coaching request and will be in touch at <b>'+email+'</b> soon to match you with the right coach.</p><a class="btn btn-primary" href="find-care.html">Browse coaches →</a></div>';}
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
   if(isMember){
     var card=document.querySelector('.form-card');
     if(card){

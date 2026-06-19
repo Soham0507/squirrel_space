@@ -444,8 +444,9 @@ function ssSponsor(e){e.preventDefault();
       tier=document.getElementById('sp_tier').value,
       msg=document.getElementById('sp_msg').value;
   ssCapture('sponsor_request',{name:n,organization:org,email:em,phone:ph,campaign:camp,tier:tier,message:msg,status:'New'});
-  var body='Name: '+n+'\nOrganization: '+org+'\nWork email: '+em+'\nPhone: '+ph+'\nCampaign/fund: '+camp+'\nTier: '+tier+'\n\nNotes:\n'+msg;
-  window.location.href='mailto:emily@squirrel-space.com?cc=info@squirrel-space.com&subject='+encodeURIComponent('Squirrel Space sponsorship request — '+org)+'&body='+encodeURIComponent(body);
+  var form=document.getElementById('sponsor-request');
+  if(form){form.innerHTML='<div class="center" style="padding:48px 20px"><span class="eyebrow">Request received 🐿️</span><h2 style="font-size:24px;margin:10px 0 14px">Thank you, '+n+'!</h2><p style="color:var(--ink);max-width:440px;margin:0 auto">We received your sponsorship request from <b>'+org+'</b> and will follow up at <b>'+em+'</b> within one business day.</p></div>';}
+  window.scrollTo({top:document.getElementById('sponsor-request').offsetTop-80,behavior:'smooth'});
   return false;}
 </script>
 
