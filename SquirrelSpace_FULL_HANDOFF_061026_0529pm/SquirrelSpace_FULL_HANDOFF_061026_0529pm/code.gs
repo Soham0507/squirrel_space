@@ -278,7 +278,7 @@ function buildDashboard() {
 
   sh.getRange('A22').setValue('Sponsors by stage').setFontWeight('bold').setFontColor(BRAND.ink);
   sh.getRange('A23').setFormula(
-    '=IFERROR(QUERY(SponsorRequests!A1:J,"select I, count(I) where I is not null group by I order by count(I) desc label count(I) 'Count'",1),{"No data yet",0})');
+    '=IFERROR(QUERY(SponsorRequests!A1:J,"select I, count(I) where I is not null group by I order by count(I) desc label count(I) \'Count\'",1),{"No data yet",0})');
 
   var t2 = [
     ['Membership mix', ''],
@@ -289,12 +289,12 @@ function buildDashboard() {
 
   sh.getRange('G22').setValue('Donations by sponsor type').setFontWeight('bold').setFontColor(BRAND.ink);
   sh.getRange('G23').setFormula(
-    '=IFERROR(QUERY(Donations!A1:J,"select D, sum(E) where D is not null group by D order by sum(E) desc label sum(E) 'Total $'",1),{"No data yet",0})');
+    '=IFERROR(QUERY(Donations!A1:J,"select D, sum(E) where D is not null group by D order by sum(E) desc label sum(E) \'Total $\'",1),{"No data yet",0})');
 
   sh.getRange('J22').setValue('Donations by week').setFontWeight('bold').setFontColor(BRAND.ink);
   sh.getRange('J23').setFormula(
     '=IFERROR(QUERY({ARRAYFORMULA(IF(LEN(Donations!A2:A),TEXT(Donations!A2:A,"yyyy-ww"),)),Donations!E2:E},'
-    + '"select Col1, sum(Col2) where Col1 is not null group by Col1 order by Col1 label sum(Col2) '$'"),{"No data yet",0})');
+    + '"select Col1, sum(Col2) where Col1 is not null group by Col1 order by Col1 label sum(Col2) \'$\'"),{"No data yet",0})');
 
   _barChart(sh, 'A23:B30', 'Sponsors by stage',         9, 1);
   _pieChart(sh, 'D23:E24', 'Members vs prospects',      9, 6);
