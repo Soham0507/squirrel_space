@@ -126,8 +126,14 @@ function _notify(type, conf, f) {
   var lines = ['New ' + label + ' captured from the website:',''];
   for (var k in f) { if (f.hasOwnProperty(k) && f[k] !== '') lines.push(k + ': ' + f[k]); }
   lines.push('', 'Logged to the "' + conf.tab + '" tab.');
-  MailApp.sendEmail({ to: NOTIFY_EMAIL, cc: NOTIFY_CC, replyTo: NOTIFY_EMAIL,
-    name: 'Squirrel Space', subject: subj, body: lines.join('\n') });
+  try {
+    GmailApp.sendEmail(NOTIFY_EMAIL, subj, lines.join('\n'), {
+      from: NOTIFY_EMAIL, cc: NOTIFY_CC, name: 'Squirrel Space', replyTo: NOTIFY_EMAIL
+    });
+  } catch(e) {
+    MailApp.sendEmail({ to: NOTIFY_EMAIL, cc: NOTIFY_CC, replyTo: NOTIFY_EMAIL,
+      name: 'Squirrel Space', subject: subj, body: lines.join('\n') });
+  }
 }
 
 /* Confirmation reply to the person who submitted the form. */
@@ -136,13 +142,40 @@ function _autoReply(type, f) {
   if (!email || type === 'sponsor_download' || type === 'quiz_lead') return;
   var name = f.first ? (f.first + (f.last ? ' ' + f.last : '')) : (f.name || f.Name || 'there');
   var messages = {
-    member:           'Welcome to Squirrel Space! We’re so glad you’re here. Our team will follow up within 48 hours to help you find the right support.',
-    coach_request:    'Your coaching request is in! We’ll match you with the right coach and be in touch within 48 hours.',
-    contact:          'Got your message! We’ll get back to you within 48 hours.',
-    reach_out:        'We received your reach-out and will be in touch within 48 hours. You’re not alone.',
+    member:           'Welcome to Squirrel Space! We\u2019re so glad you\u2019re here. Our team will follow up within 48 hours to help you find the right support.',
+    coach_request:    'Your coaching request is in! We\u2019ll match you with the right coach and be in touch within 48 hours.',
+    contact:          'Got your message! We\u2019ll get back to you within 48 hours.',
+    reach_out:        'We received your reach-out and will be in touch within 48 hours. You\u2019re not alone.',
     employer_inquiry: 'Thank you for your interest in partnering with Squirrel Space! Our team will follow up within one business day.',
     sponsor_request:  'Thank you for your sponsorship interest! Our team will follow up within one business day to discuss next steps.',
-    donation:         'Thank you for your generous gift of 
+    donation:         'Thank you for your generous gift of $' + (f.amount || '') + '! Your support makes a real difference for our community.'
+  };
+  var msg = messages[type] || 'Thank you for connecting with Squirrel Space! We\u2019ll be in touch soon.';
+  var body = [
+    'Hi ' + name + ',',
+    '',
+    msg,
+    '',
+    'With gratitude,',
+    'Emily & the Squirrel Space team',
+    'emily@squirrel-space.com | squirrel-space.com'
+  ].join('\n');
+  try {
+    // GmailApp lets us set from: so the email shows as FROM emily@squirrel-space.com.
+    // One-time setup required: in the Gmail account that owns this script,
+    // go to Settings → Accounts and Import → "Send mail as" → Add emily@squirrel-space.com.
+    GmailApp.sendEmail(email, 'We received your message \u2014 Squirrel Space', body, {
+      from: NOTIFY_EMAIL,
+      name: 'Squirrel Space',
+      replyTo: NOTIFY_EMAIL
+    });
+  } catch(e) {
+    // Fallback if alias not yet configured — sends from script owner's account
+    MailApp.sendEmail({ to: email, replyTo: NOTIFY_EMAIL,
+      name: 'Squirrel Space',
+      subject: 'We received your message \u2014 Squirrel Space', body: body });
+  }
+}
 
 function _json(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj))
