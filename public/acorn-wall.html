@@ -541,6 +541,11 @@ function ssCapture(type, fields){
         headers:{'Content-Type':'text/plain;charset=utf-8'},
         body: JSON.stringify(payload)});
     }
+    if(fields && fields.email){
+      fetch('/api/confirm', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify(payload)}).catch(function(){});
+    }
   }catch(err){ /* non-blocking: capture never breaks the user flow */ }
 }
 /* Shared chrome: ribbon + nav + footer injected on every page.
