@@ -1,7 +1,6 @@
 const express = require("express");
 const compression = require("compression");
 const path = require("path");
-const nodemailer = require("nodemailer");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -10,19 +9,9 @@ const PUBLIC_DIR = path.join(__dirname, "public");
 app.use(compression());
 app.use(express.json());
 
-/* ── Internal email confirmation endpoint ── */
-const SMTP_USER = process.env.SMTP_USER || "";
-const SMTP_PASS = process.env.SMTP_PASS || "";
-const FROM_NAME = "Squirrel Space";
-const FROM_ADDR = process.env.SMTP_USER || "emily@squirrel-space.com";
-
-function makeTransport() {
-  if (!SMTP_USER || !SMTP_PASS) return null;
-  return nodemailer.createTransport({
-    service: "gmail",
-    auth: { user: SMTP_USER, pass: SMTP_PASS },
-  });
-}
+/* ── Internal email confirmation endpoint (uses Resend — no Gmail login needed) ── */
+const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
+const FROM = "Squirrel Space <emily@squirrel-space.com>";
 
 const MESSAGES = {
   member:
@@ -48,9 +37,8 @@ app.post("/api/confirm", async (req, res) => {
       return res.json({ ok: true, skipped: true });
     }
 
-    const transport = makeTransport();
-    if (!transport) {
-      return res.json({ ok: false, error: "SMTP not configured" });
+    if (!RESEND_API_KEY) {
+      return res.json({ ok: false, error: "RESEND_API_KEY not configured" });
     }
 
     const visitorName = first
@@ -74,13 +62,26 @@ app.post("/api/confirm", async (req, res) => {
       "emily@squirrel-space.com | squirrel-space.com",
     ].join("\n");
 
-    await transport.sendMail({
-      from: `"${FROM_NAME}" <${FROM_ADDR}>`,
-      to: email,
-      replyTo: FROM_ADDR,
-      subject: "We received your message \u2014 Squirrel Space",
-      text: body,
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: FROM,
+        to: [email],
+        reply_to: "emily@squirrel-space.com",
+        subject: "We received your message \u2014 Squirrel Space",
+        text: body,
+      }),
     });
+
+    const result = await response.json();
+    if (!response.ok) {
+      console.error("Resend error:", result);
+      return res.json({ ok: false, error: result.message || "Send failed" });
+    }
 
     res.json({ ok: true });
   } catch (err) {
@@ -109,9 +110,7 @@ app.use((req, res) => {
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`Squirrel Space site running on http://0.0.0.0:${PORT}`);
-  if (!SMTP_USER || !SMTP_PASS) {
-    console.warn(
-      "⚠  SMTP_USER / SMTP_PASS not set — confirmation emails disabled"
-    );
+  if (!RESEND_API_KEY) {
+    console.warn("⚠  RESEND_API_KEY not set — confirmation emails disabled");
   }
 });
