@@ -1,6 +1,7 @@
 const express = require("express");
 const compression = require("compression");
 const path = require("path");
+const fs = require("fs");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -8,6 +9,38 @@ const PUBLIC_DIR = path.join(__dirname, "public");
 
 app.use(compression());
 app.use(express.json());
+
+/* ── Acorn Wall posts (stored in data/posts.json) ── */
+const POSTS_FILE = path.join(__dirname, "data", "posts.json");
+
+function loadPosts() {
+  try { return JSON.parse(fs.readFileSync(POSTS_FILE, "utf8")); }
+  catch (e) { return {}; }
+}
+function savePosts(posts) {
+  fs.mkdirSync(path.dirname(POSTS_FILE), { recursive: true });
+  fs.writeFileSync(POSTS_FILE, JSON.stringify(posts, null, 2));
+}
+
+app.get("/api/posts/:group", (req, res) => {
+  const posts = loadPosts();
+  res.json(posts[req.params.group] || []);
+});
+
+app.post("/api/posts/:group", (req, res) => {
+  const { author, text } = req.body || {};
+  if (!author || !text || text.trim().length < 2) {
+    return res.status(400).json({ ok: false, error: "Missing fields" });
+  }
+  const posts = loadPosts();
+  const group = req.params.group;
+  if (!posts[group]) posts[group] = [];
+  const post = { author: author.trim(), text: text.trim(), time: new Date().toISOString() };
+  posts[group].unshift(post);
+  if (posts[group].length > 300) posts[group] = posts[group].slice(0, 300);
+  savePosts(posts);
+  res.json({ ok: true, post });
+});
 
 /* ── Internal email confirmation endpoint (uses Resend — no Gmail login needed) ── */
 const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
