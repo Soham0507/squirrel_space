@@ -19,6 +19,57 @@ app.get("/api/config.js", (req, res) => {
   );
 });
 
+/* ── Member registry (data/users.json) ── */
+const USERS_FILE = path.join(__dirname, "data", "users.json");
+
+function loadUsers() {
+  try { return JSON.parse(fs.readFileSync(USERS_FILE, "utf8")); }
+  catch (e) { return {}; }
+}
+function saveUsers(users) {
+  fs.mkdirSync(path.dirname(USERS_FILE), { recursive: true });
+  fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2));
+}
+
+/* Register / update a member after Google sign-in */
+app.post("/api/auth/register", (req, res) => {
+  const { name, email, picture } = req.body || {};
+  if (!email || !name) {
+    return res.status(400).json({ ok: false, error: "name and email required" });
+  }
+  const users = loadUsers();
+  const isNew = !users[email];
+  users[email] = {
+    name,
+    email,
+    picture: picture || "",
+    provider: "google",
+    firstSeen: users[email]?.firstSeen || new Date().toISOString(),
+    lastSeen: new Date().toISOString(),
+  };
+  saveUsers(users);
+  res.json({ ok: true, isNew, user: users[email] });
+});
+
+/* Look up a returning member by email */
+app.get("/api/auth/me", (req, res) => {
+  const { email } = req.query;
+  if (!email) return res.status(400).json({ ok: false });
+  const users = loadUsers();
+  const user = users[email] || null;
+  if (user) {
+    user.lastSeen = new Date().toISOString();
+    saveUsers(users);
+  }
+  res.json({ ok: !!user, user });
+});
+
+/* List all members (admin use — no sensitive data exposed) */
+app.get("/api/members/count", (req, res) => {
+  const users = loadUsers();
+  res.json({ count: Object.keys(users).length });
+});
+
 /* ── Acorn Wall posts (stored in data/posts.json) ── */
 const POSTS_FILE = path.join(__dirname, "data", "posts.json");
 

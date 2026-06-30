@@ -567,6 +567,10 @@ function ssCapture(type, fields){
       var pl = JSON.parse(atob(pad));
       var user = { name: pl.name||pl.email, email: pl.email, picture: pl.picture||'', provider:'google' };
       localStorage.setItem('ss_user', JSON.stringify(user));
+      /* Save/update server-side member record — persists across devices */
+      fetch('/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({name:user.name,email:user.email,picture:user.picture})
+      }).catch(function(){});
       ssDismissTerms();
       try{ window.dispatchEvent(new CustomEvent('ss-signed-in', { detail: user })); }catch(e){}
     }catch(e){ console.warn('Google sign-in parse failed', e); }
@@ -577,6 +581,16 @@ function ssCapture(type, fields){
     var ov = document.getElementById('ss-terms-ov');
     if(ov && ov.parentNode) ov.parentNode.removeChild(ov);
   }
+  /* On every page load: ping server to refresh lastSeen for returning members */
+  (function(){
+    try{
+      var u=JSON.parse(localStorage.getItem('ss_user')||'null');
+      if(u && u.email && u.provider==='google'){
+        fetch('/api/auth/me?email='+encodeURIComponent(u.email)).catch(function(){});
+      }
+    }catch(e){}
+  })();
+
 
   window.ssHandleGoogleSignIn = ssHandleGoogleSignIn;
 
