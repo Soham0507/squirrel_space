@@ -306,7 +306,9 @@ img{max-width:100%;display:block}
 .res-cat{color:var(--canary-d)}
 a.more{color:var(--canary-d)}
 a.more:hover{color:var(--canary)}
-</style><title>Contact — Squirrel Space</title></head><body data-page="members">
+</style><title>Contact — Squirrel Space</title>  <script src="/api/config.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head><body data-page="members">
 
 <section class="page-hero"><div class="wrap page-hero-in"><span class="eyebrow">Our community</span><h1>The Acorn Wall.</h1><p class="lead">A warm, inclusive digital hub for neurodivergent people to connect, learn, and thrive through the simple magic of sharing acorns. Join a group, share a win, find your people.</p></div></section>
 
@@ -315,13 +317,9 @@ a.more:hover{color:var(--canary)}
   <div id="ssAuth" class="form-card" style="max-width:560px;margin-bottom:30px">
     <div id="ssSignedOut">
       <h2 style="font-family:'Poppins';font-size:22px;margin-bottom:8px">Welcome to the Acorn Wall</h2>
-      <p style="color:var(--muted);margin-bottom:18px">Enter your name to join the community, post your wins, and connect with other members.</p>
-      <div class="field" style="text-align:left">
-        <label for="ssNameInput">Your name</label>
-        <input type="text" id="ssNameInput" placeholder="How should we call you?" maxlength="60">
-      </div>
-      <button class="btn btn-primary" id="ssJoinBtn" style="width:100%;margin-top:8px">Join the wall →</button>
-      <p id="ssJoinErr" style="color:#c0392b;font-size:13px;margin-top:8px;display:none"></p>
+      <p style="color:var(--muted);margin-bottom:18px">Sign in with your Google account to join groups, post your wins, and connect with the community.</p>
+      <div id="ss-wall-google-btn" style="display:flex;justify-content:center;min-height:50px;margin-bottom:10px"></div>
+      <p id="ss-wall-google-msg" style="text-align:center;color:#888;font-size:13px;margin:0"></p>
     </div>
     <div id="ssSignedIn" style="display:none;align-items:center;gap:14px">
       <div id="ssAvatar" style="flex-shrink:0;width:48px;height:48px;border-radius:50%;background:var(--leaf);color:#fff;display:flex;align-items:center;justify-content:center;font-family:'Poppins';font-size:20px"></div>
@@ -362,7 +360,7 @@ a.more:hover{color:var(--canary)}
 <script>
 /* ================= ACORN WALL — live community posts =================
    Posts stored server-side via /api/posts/:group (Express + data/posts.json).
-   Auth: simple name entry saved to localStorage — no Google account needed.
+   Auth: Google Sign-In (via Google Identity Services). Must be signed in to post.
 */
 var SS_GROUPS = [
   {id:"general",            name:"General Discussion",                                     members:70, vis:"Public",  suggested:false, desc:"The town square — introductions, everyday chat, and whatever’s on your mind."},
@@ -375,40 +373,66 @@ var SS_GROUPS = [
 
 var SS_TOTAL = 7, ssTab="all", ssJoined={}, ssUser=null, ssCurrent=null;
 
-/* ---- auth (name-based) ---- */
+/* ---- auth (Google Sign-In) ---- */
 function ssLoadUser(){ try{ return JSON.parse(localStorage.getItem('ss_user')||'null'); }catch(e){ return null; } }
-function ssSaveUser(u){ try{ localStorage.setItem('ss_user', JSON.stringify(u)); }catch(e){} }
 function ssLoadJoined(){ try{ return JSON.parse(localStorage.getItem('ss_joined')||'{}'); }catch(e){ return {}; } }
 function ssSaveJoined(){ try{ localStorage.setItem('ss_joined', JSON.stringify(ssJoined)); }catch(e){} }
 
 function ssApplyAuthUI(){
   var so=document.getElementById('ssSignedOut'), si=document.getElementById('ssSignedIn');
-  if(ssUser){
+  if(ssUser && ssUser.provider==='google'){
     so.style.display='none'; si.style.display='flex';
     document.getElementById('ssName').textContent=ssUser.name;
-    document.getElementById('ssAvatar').textContent=(ssUser.name||'?').trim().charAt(0).toUpperCase();
+    /* Avatar: photo or initial */
+    var av=document.getElementById('ssAvatar');
+    if(ssUser.picture){
+      av.innerHTML='<img src="'+ssUser.picture+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">';
+    } else {
+      av.textContent=(ssUser.name||'?').trim().charAt(0).toUpperCase();
+    }
     document.getElementById('ssPostHint').textContent='Posting as '+ssUser.name;
   } else {
     so.style.display='block'; si.style.display='none';
-    document.getElementById('ssPostHint').textContent='Enter your name above to post.';
+    document.getElementById('ssPostHint').textContent='Sign in with Google above to post.';
+    ssRenderWallGoogleBtn();
   }
 }
 
-document.getElementById('ssJoinBtn').addEventListener('click', function(){
-  var v=(document.getElementById('ssNameInput').value||'').trim();
-  var err=document.getElementById('ssJoinErr');
-  if(!v){ err.textContent='Please enter your name.'; err.style.display='block'; return; }
-  err.style.display='none';
-  ssUser={name:v}; ssSaveUser(ssUser); ssApplyAuthUI(); ssRenderGroups();
-  if(ssCurrent) ssOpenThread(ssCurrent);
-});
-document.getElementById('ssNameInput').addEventListener('keydown',function(e){
-  if(e.key==='Enter') document.getElementById('ssJoinBtn').click();
-});
+function ssRenderWallGoogleBtn(){
+  var btn=document.getElementById('ss-wall-google-btn');
+  var msg=document.getElementById('ss-wall-google-msg');
+  if(!btn) return;
+  var cid=window.SS_GOOGLE_CLIENT_ID;
+  if(!cid){
+    msg.textContent='Google Sign-In coming soon — check back shortly.';
+    return;
+  }
+  var tryRender=function(){
+    try{
+      google.accounts.id.initialize({ client_id:cid, callback:function(resp){
+        ssHandleGoogleSignIn(resp);
+        ssUser=ssLoadUser();
+        ssApplyAuthUI(); ssRenderGroups();
+        if(ssCurrent) ssOpenThread(ssCurrent);
+      }});
+      google.accounts.id.renderButton(btn,{theme:'outline',size:'large',text:'signin_with',width:260});
+    }catch(e){ setTimeout(tryRender,300); }
+  };
+  tryRender();
+}
+
 document.getElementById('ssSignOut').addEventListener('click',function(){
-  ssUser=null; try{ localStorage.removeItem('ss_user'); }catch(e){}
-  document.getElementById('ssNameInput').value='';
+  ssUser=null;
+  try{ localStorage.removeItem('ss_user'); }catch(e){}
+  try{ google.accounts.id.disableAutoSelect(); }catch(e){}
   ssApplyAuthUI(); ssRenderGroups();
+  if(document.getElementById('ssThreadSec')) document.getElementById('ssThreadSec').style.display='none';
+});
+
+/* React to sign-in fired from any page (e.g. terms modal on this page) */
+window.addEventListener('ss-signed-in', function(e){
+  ssUser=e.detail; ssApplyAuthUI(); ssRenderGroups();
+  if(ssCurrent) ssOpenThread(ssCurrent);
 });
 
 /* ---- tabs + groups ---- */
@@ -450,7 +474,7 @@ function ssRenderGroups(){
   Array.prototype.forEach.call(grid.querySelectorAll('[data-join]'),function(b){
     b.addEventListener('click',function(){
       var id=b.getAttribute('data-join');
-      if(!ssUser){ document.getElementById('ssNameInput').focus(); document.getElementById('ssAuth').scrollIntoView({behavior:'smooth'}); return; }
+      if(!ssUser || ssUser.provider!=='google'){ document.getElementById('ssAuth').scrollIntoView({behavior:'smooth'}); return; }
       ssJoined[id]=!ssJoined[id]; ssSaveJoined(); ssRenderGroups();
     });
   });
@@ -479,7 +503,7 @@ function ssOpenThread(id){
   document.getElementById('ssThreadMeta').textContent=g.vis+' · '+g.members+' members';
   document.getElementById('ssThreadPosts').innerHTML='<p style="color:var(--muted)">Loading…</p>';
   document.getElementById('ssThreadSec').scrollIntoView({behavior:'smooth'});
-  document.getElementById('ssPostHint').textContent=ssUser?'Posting as '+ssUser.name:'Enter your name above to post.';
+  document.getElementById('ssPostHint').textContent=(ssUser&&ssUser.provider==='google')?'Posting as '+ssUser.name:'Sign in with Google above to post.';
   fetch('/api/posts/'+id)
     .then(function(r){return r.json();})
     .then(function(posts){ ssRenderPosts(posts); })
@@ -507,12 +531,12 @@ document.getElementById('ssBack').addEventListener('click',function(){
   document.getElementById('ssGroups').scrollIntoView({behavior:'smooth'});
 });
 document.getElementById('ssPostBtn').addEventListener('click',function(){
-  if(!ssUser){ document.getElementById('ssNameInput').focus(); document.getElementById('ssAuth').scrollIntoView({behavior:'smooth'}); return; }
+  if(!ssUser || ssUser.provider!=='google'){ document.getElementById('ssAuth').scrollIntoView({behavior:'smooth'}); return; }
   var ta=document.getElementById('ssNewPost'), v=ta.value.trim();
   if(!v) return;
   var btn=document.getElementById('ssPostBtn'); btn.disabled=true; btn.textContent='Posting…';
   fetch('/api/posts/'+ssCurrent,{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({author:ssUser.name, text:v})})
+    body:JSON.stringify({author:ssUser.name, email:ssUser.email||'', text:v})})
     .then(function(r){return r.json();})
     .then(function(res){
       if(res.ok){ ta.value=''; ssOpenThread(ssCurrent); }
@@ -582,8 +606,10 @@ function ssCapture(type, fields){
   document.body.insertAdjacentHTML('afterbegin', chrome);
   document.body.insertAdjacentHTML('beforeend', footer);
 
-  /* ---- Terms of Service + Privacy acknowledgement (first visit) ---- */
+  /* ---- Terms of Service + Privacy + Account (first visit) ---- */
   (function(){
+    /* Already signed in with Google → skip modal */
+    try { var u=JSON.parse(localStorage.getItem('ss_user')||'null'); if(u && u.provider==='google'){ localStorage.setItem('ss_terms_accepted','1'); return; } } catch(e){}
     try { if (localStorage.getItem('ss_terms_accepted') === '1') return; } catch(e){}
     var ov = document.createElement('div');
     ov.id = 'ss-terms-ov';
@@ -596,19 +622,60 @@ function ssCapture(type, fields){
           '<p>By continuing, you acknowledge that you have read and agree to our <a href="terms.html" target="_blank">Terms of Service</a> and <a href="privacy.html" target="_blank">Privacy Policy</a>.</p>'+
         '</div>'+
         '<label class="ss-terms-check"><input type="checkbox" id="ss-terms-ck"> I have read and agree to the Terms of Service and Privacy Policy.</label>'+
-        '<button id="ss-terms-btn" class="btn btn-primary" disabled style="width:100%;justify-content:center">Acknowledge &amp; continue</button>'+
+        '<div id="ss-terms-actions" style="display:none;margin-top:16px">'+
+          '<p style="font-size:13px;color:#5a4a3a;font-weight:600;margin-bottom:10px">Create a free account to post on the Acorn Wall and join as a member.</p>'+
+          '<div id="ss-google-btn" style="display:flex;justify-content:center;min-height:44px;margin-bottom:10px"></div>'+
+          '<p id="ss-google-loading" style="text-align:center;color:#888;font-size:13px;display:none">Loading sign-in…</p>'+
+          '<button id="ss-terms-guest" class="btn btn-ghost" style="width:100%;justify-content:center;font-size:13px">Browse as guest (no account)</button>'+
+        '</div>'+
       '</div>';
     document.body.appendChild(ov);
     var ck = document.getElementById('ss-terms-ck');
-    var btn = document.getElementById('ss-terms-btn');
-    ck.addEventListener('change', function(){ btn.disabled = !ck.checked; });
-    btn.addEventListener('click', function(){
-      if(!ck.checked) return;
-      try { localStorage.setItem('ss_terms_accepted','1'); } catch(e){}
-      /* If a Google profile is logged in, this acceptance also attaches to it (see acorn-wall.html) */
-      ov.parentNode.removeChild(ov);
+    var actions = document.getElementById('ss-terms-actions');
+    ck.addEventListener('change', function(){
+      if(!ck.checked){ actions.style.display='none'; return; }
+      actions.style.display='block';
+      ssTermsRenderGoogle();
     });
+    document.getElementById('ss-terms-guest').addEventListener('click', function(){ ssDismissTerms(); });
   })();
+
+  function ssTermsRenderGoogle(){
+    var cid = window.SS_GOOGLE_CLIENT_ID;
+    var btn = document.getElementById('ss-google-btn');
+    if(!btn) return;
+    if(!cid){ btn.innerHTML='<span style="color:#888;font-size:13px">Google Sign-In will be available soon.</span>'; return; }
+    document.getElementById('ss-google-loading') && (document.getElementById('ss-google-loading').style.display='block');
+    var tryRender = function(){
+      try{
+        google.accounts.id.initialize({ client_id: cid, callback: ssHandleGoogleSignIn });
+        google.accounts.id.renderButton(btn, { theme:'outline', size:'large', text:'signup_with', width:260 });
+        document.getElementById('ss-google-loading') && (document.getElementById('ss-google-loading').style.display='none');
+      }catch(e){ setTimeout(tryRender, 300); }
+    };
+    tryRender();
+  }
+
+  function ssHandleGoogleSignIn(resp){
+    try{
+      var parts = resp.credential.split('.');
+      var pad = parts[1].replace(/-/g,'+').replace(/_/g,'/');
+      while(pad.length%4) pad+='=';
+      var pl = JSON.parse(atob(pad));
+      var user = { name: pl.name||pl.email, email: pl.email, picture: pl.picture||'', provider:'google' };
+      localStorage.setItem('ss_user', JSON.stringify(user));
+      ssDismissTerms();
+      try{ window.dispatchEvent(new CustomEvent('ss-signed-in', { detail: user })); }catch(e){}
+    }catch(e){ console.warn('Google sign-in parse failed', e); }
+  }
+
+  function ssDismissTerms(){
+    try { localStorage.setItem('ss_terms_accepted','1'); } catch(e){}
+    var ov = document.getElementById('ss-terms-ov');
+    if(ov && ov.parentNode) ov.parentNode.removeChild(ov);
+  }
+
+  window.ssHandleGoogleSignIn = ssHandleGoogleSignIn;
 
 
   document.querySelector('.hamb').addEventListener('click', function(){

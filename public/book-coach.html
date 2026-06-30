@@ -306,7 +306,9 @@ img{max-width:100%;display:block}
 .res-cat{color:var(--canary-d)}
 a.more{color:var(--canary-d)}
 a.more:hover{color:var(--canary)}
-</style><title>Book a coach — Squirrel Space</title></head><body data-page="">
+</style><title>Book a coach — Squirrel Space</title>  <script src="/api/config.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head><body data-page="">
 <section class="page-hero"><div class="wrap page-hero-in"><span class="eyebrow">Getting started</span><h1>Book a free discovery call.</h1><p class="lead">A no-pressure chat about what you're looking for and which coaching fits. No commitment — just connection.</p></div></section>
 <section class="section"><div class="wrap"><div class="form-card"><form id="intakeForm" onsubmit="return ssSubmitIntake(event)">
 <div class="row2"><div class="field"><label>First name</label><input id="f_first" required></div><div class="field"><label>Last name</label><input id="f_last" required></div></div>
@@ -447,8 +449,10 @@ function ssCapture(type, fields){
   document.body.insertAdjacentHTML('afterbegin', chrome);
   document.body.insertAdjacentHTML('beforeend', footer);
 
-  /* ---- Terms of Service + Privacy acknowledgement (first visit) ---- */
+  /* ---- Terms of Service + Privacy + Account (first visit) ---- */
   (function(){
+    /* Already signed in with Google → skip modal */
+    try { var u=JSON.parse(localStorage.getItem('ss_user')||'null'); if(u && u.provider==='google'){ localStorage.setItem('ss_terms_accepted','1'); return; } } catch(e){}
     try { if (localStorage.getItem('ss_terms_accepted') === '1') return; } catch(e){}
     var ov = document.createElement('div');
     ov.id = 'ss-terms-ov';
@@ -461,19 +465,60 @@ function ssCapture(type, fields){
           '<p>By continuing, you acknowledge that you have read and agree to our <a href="terms.html" target="_blank">Terms of Service</a> and <a href="privacy.html" target="_blank">Privacy Policy</a>.</p>'+
         '</div>'+
         '<label class="ss-terms-check"><input type="checkbox" id="ss-terms-ck"> I have read and agree to the Terms of Service and Privacy Policy.</label>'+
-        '<button id="ss-terms-btn" class="btn btn-primary" disabled style="width:100%;justify-content:center">Acknowledge &amp; continue</button>'+
+        '<div id="ss-terms-actions" style="display:none;margin-top:16px">'+
+          '<p style="font-size:13px;color:#5a4a3a;font-weight:600;margin-bottom:10px">Create a free account to post on the Acorn Wall and join as a member.</p>'+
+          '<div id="ss-google-btn" style="display:flex;justify-content:center;min-height:44px;margin-bottom:10px"></div>'+
+          '<p id="ss-google-loading" style="text-align:center;color:#888;font-size:13px;display:none">Loading sign-in…</p>'+
+          '<button id="ss-terms-guest" class="btn btn-ghost" style="width:100%;justify-content:center;font-size:13px">Browse as guest (no account)</button>'+
+        '</div>'+
       '</div>';
     document.body.appendChild(ov);
     var ck = document.getElementById('ss-terms-ck');
-    var btn = document.getElementById('ss-terms-btn');
-    ck.addEventListener('change', function(){ btn.disabled = !ck.checked; });
-    btn.addEventListener('click', function(){
-      if(!ck.checked) return;
-      try { localStorage.setItem('ss_terms_accepted','1'); } catch(e){}
-      /* If a Google profile is logged in, this acceptance also attaches to it (see acorn-wall.html) */
-      ov.parentNode.removeChild(ov);
+    var actions = document.getElementById('ss-terms-actions');
+    ck.addEventListener('change', function(){
+      if(!ck.checked){ actions.style.display='none'; return; }
+      actions.style.display='block';
+      ssTermsRenderGoogle();
     });
+    document.getElementById('ss-terms-guest').addEventListener('click', function(){ ssDismissTerms(); });
   })();
+
+  function ssTermsRenderGoogle(){
+    var cid = window.SS_GOOGLE_CLIENT_ID;
+    var btn = document.getElementById('ss-google-btn');
+    if(!btn) return;
+    if(!cid){ btn.innerHTML='<span style="color:#888;font-size:13px">Google Sign-In will be available soon.</span>'; return; }
+    document.getElementById('ss-google-loading') && (document.getElementById('ss-google-loading').style.display='block');
+    var tryRender = function(){
+      try{
+        google.accounts.id.initialize({ client_id: cid, callback: ssHandleGoogleSignIn });
+        google.accounts.id.renderButton(btn, { theme:'outline', size:'large', text:'signup_with', width:260 });
+        document.getElementById('ss-google-loading') && (document.getElementById('ss-google-loading').style.display='none');
+      }catch(e){ setTimeout(tryRender, 300); }
+    };
+    tryRender();
+  }
+
+  function ssHandleGoogleSignIn(resp){
+    try{
+      var parts = resp.credential.split('.');
+      var pad = parts[1].replace(/-/g,'+').replace(/_/g,'/');
+      while(pad.length%4) pad+='=';
+      var pl = JSON.parse(atob(pad));
+      var user = { name: pl.name||pl.email, email: pl.email, picture: pl.picture||'', provider:'google' };
+      localStorage.setItem('ss_user', JSON.stringify(user));
+      ssDismissTerms();
+      try{ window.dispatchEvent(new CustomEvent('ss-signed-in', { detail: user })); }catch(e){}
+    }catch(e){ console.warn('Google sign-in parse failed', e); }
+  }
+
+  function ssDismissTerms(){
+    try { localStorage.setItem('ss_terms_accepted','1'); } catch(e){}
+    var ov = document.getElementById('ss-terms-ov');
+    if(ov && ov.parentNode) ov.parentNode.removeChild(ov);
+  }
+
+  window.ssHandleGoogleSignIn = ssHandleGoogleSignIn;
 
 
   document.querySelector('.hamb').addEventListener('click', function(){
