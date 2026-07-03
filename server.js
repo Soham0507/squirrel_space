@@ -21,10 +21,12 @@ const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "";
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 
 /* Canonical public site URL — never trust the client-supplied Origin/Host
-   header for building Stripe redirect URLs. */
+   header for building Stripe redirect URLs. Prefer the real production
+   domain (squirrel-space.com) so Stripe checkout always returns donors to
+   the live site, even when this code is exercised from the dev workspace. */
 const SITE_URL =
   process.env.SITE_URL ||
-  (process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : "http://localhost:5000");
+  "https://squirrel-space.com";
 
 /* ─────────────────────────────────────────────
    STRIPE WEBHOOK — must be registered with the raw body,
