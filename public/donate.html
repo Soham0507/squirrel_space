@@ -314,6 +314,7 @@ a.more:hover{color:var(--canary)}
 
 
 <section class="section"><div class="wrap"><div class="form-card"><div class="section-head" style="margin-bottom:24px"><h2 style="font-size:28px">Make a Donation</h2><p>Every acorn donation—big or small—helps fund resources, community programming, and a safe space for neurodivergent individuals to connect, share, and thrive. Thank you for being part of our mission.</p></div>
+<div id="donateNotice" style="display:none;margin-bottom:18px;padding:14px 16px;border-radius:10px;font-weight:600"></div>
 <form id="donateForm" onsubmit="return ssDonate(event)">
   <div class="field">
     <label>Frequency</label>
@@ -399,6 +400,7 @@ ssUpdateFees();
 
 function ssDonate(e){
   e.preventDefault();
+  var submitBtn=e.target.querySelector('button[type=submit], .btn-primary');
   /* Read the donation intent from the form. */
   var amount=(document.getElementById('amt')||{}).value||'';
   var freqEl=document.querySelector('.freq-btn.active');
@@ -413,22 +415,50 @@ function ssDonate(e){
     alert('Please enter your name, email, and sponsorship type so we can send your receipt and record your gift.');
     return false;
   }
-  /* Capture the donation INTENT + donor info to our Google Sheet + email (status=intent; final charge happens on Wix). */
+  /* Capture the donation INTENT + donor info to our Google Sheet + email (status=intent; final charge happens on Stripe). */
   ssCapture('donation',{
     name:name, email:email, sponsorType:sponsorType,
     amount:amount, frequency:frequency, coverFees:coverFees, comment:comment,
-    status:'intent (redirected to Wix)'
+    status:'intent (redirected to Stripe)'
   });
-  /* Hand off to the secure Wix support page, passing all fields so it can pre-fill. */
-  var url='https://www.squirrel-space.com/support'+
-    '?amount='+encodeURIComponent(amount)+'&frequency='+encodeURIComponent(frequency)+
-    '&coverFees='+encodeURIComponent(coverFees)+'&comment='+encodeURIComponent(comment)+
-    '&name='+encodeURIComponent(name)+'&email='+encodeURIComponent(email)+
-    '&sponsorType='+encodeURIComponent(sponsorType);
-  window.location.href=url;
+  /* Hand off to Stripe Checkout to actually collect the payment. */
+  if(submitBtn){submitBtn.disabled=true;submitBtn.textContent='Redirecting to secure checkout…';}
+  fetch('/api/create-checkout-session',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({amount:amount,frequency:frequency,name:name,email:email,sponsorType:sponsorType,comment:comment})
+  }).then(function(r){return r.json();}).then(function(data){
+    if(data && data.ok && data.url){
+      window.location.href=data.url;
+    } else {
+      alert((data && data.error) || 'Could not start checkout. Please try again.');
+      if(submitBtn){submitBtn.disabled=false;submitBtn.textContent='Donate \u2192';}
+    }
+  }).catch(function(){
+    alert('Could not reach the payment server. Please try again.');
+    if(submitBtn){submitBtn.disabled=false;submitBtn.textContent='Donate \u2192';}
+  });
   return false;
 }
 
+
+(function ssDonateNotice(){
+  try{
+    var p=new URLSearchParams(location.search);
+    var status=p.get('donation');
+    var notice=document.getElementById('donateNotice');
+    if(!notice || !status) return;
+    if(status==='success'){
+      notice.style.background='#e6f4ea';notice.style.color='#1e6b3c';
+      notice.textContent='Thank you! Your donation was received. A receipt has been emailed to you.';
+      notice.style.display='block';
+    } else if(status==='cancelled'){
+      notice.style.background='#fdecea';notice.style.color='#8a1f11';
+      notice.textContent='Checkout was cancelled — no payment was made. Feel free to try again below.';
+      notice.style.display='block';
+    }
+  }catch(e){}
+})();
 
 (function ssPrefillDonate(){
   try{

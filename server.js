@@ -4,6 +4,7 @@ const path = require("path");
 const fs = require("fs");
 const PDFDocument = require("pdfkit");
 const { Pool } = require("pg");
+const Stripe = require("stripe");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -15,12 +16,64 @@ app.use(express.json());
 /* ── PostgreSQL connection pool ── */
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
 
+/* ── Stripe client (client's own Stripe account) ── */
+const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "";
+const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
+
 /* ── Config endpoint — exposes non-secret config to browser JS ── */
 app.get("/api/config.js", (req, res) => {
   const clientId = process.env.GOOGLE_CLIENT_ID || "";
   res.type("application/javascript").send(
     `window.SS_GOOGLE_CLIENT_ID=${JSON.stringify(clientId)};`
   );
+});
+
+/* ─────────────────────────────────────────────
+   STRIPE CHECKOUT — donations
+───────────────────────────────────────────── */
+app.post("/api/create-checkout-session", async (req, res) => {
+  if (!stripe) {
+    return res.status(500).json({ ok: false, error: "Stripe is not configured (missing STRIPE_SECRET_KEY)" });
+  }
+  try {
+    const { amount, frequency, name, email, sponsorType, comment } = req.body || {};
+    const parsedAmount = parseFloat(amount);
+    if (!parsedAmount || parsedAmount <= 0) {
+      return res.status(400).json({ ok: false, error: "A valid donation amount is required" });
+    }
+
+    const isRecurring = /month/i.test(frequency || "");
+    const originHeader = req.headers.origin || `${req.protocol}://${req.get("host")}`;
+    const description = [sponsorType, comment].filter(Boolean).join(" — ") || "Donation to Squirrel Space";
+
+    const sessionParams = {
+      mode: isRecurring ? "subscription" : "payment",
+      payment_method_types: ["card"],
+      line_items: [
+        {
+          price_data: {
+            currency: "usd",
+            unit_amount: Math.round(parsedAmount * 100),
+            product_data: {
+              name: isRecurring ? "Monthly Donation to Squirrel Space" : "Donation to Squirrel Space",
+              description,
+            },
+            ...(isRecurring ? { recurring: { interval: "month" } } : {}),
+          },
+          quantity: 1,
+        },
+      ],
+      success_url: `${originHeader}/donate.html?donation=success`,
+      cancel_url: `${originHeader}/donate.html?donation=cancelled`,
+    };
+    if (email) sessionParams.customer_email = email;
+
+    const session = await stripe.checkout.sessions.create(sessionParams);
+    res.json({ ok: true, url: session.url });
+  } catch (err) {
+    console.error("create-checkout-session error:", err.message);
+    res.status(500).json({ ok: false, error: err.message });
+  }
 });
 
 /* ─────────────────────────────────────────────

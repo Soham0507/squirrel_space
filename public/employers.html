@@ -662,11 +662,24 @@ function ssQuickGive(btn){
   var sponsorType=btn.getAttribute('data-sponsor')||'General';
   var label=btn.getAttribute('data-label')||'';
   ssCapture('donation',{name:'',email:'',sponsorType:sponsorType,amount:amount,frequency:'One time',
-    coverFees:'No',comment:label,status:'quick-give (redirected to Wix)'});
-  var url='https://www.squirrel-space.com/support'+
-    '?amount='+encodeURIComponent(amount)+'&frequency='+encodeURIComponent('One time')+
-    '&sponsorType='+encodeURIComponent(sponsorType)+'&comment='+encodeURIComponent(label);
-  window.location.href=url;
+    coverFees:'No',comment:label,status:'quick-give (redirected to Stripe)'});
+  var origText=btn.textContent;
+  btn.disabled=true;btn.textContent='Redirecting…';
+  fetch('/api/create-checkout-session',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({amount:amount,frequency:'One time',sponsorType:sponsorType,comment:label})
+  }).then(function(r){return r.json();}).then(function(data){
+    if(data && data.ok && data.url){
+      window.location.href=data.url;
+    } else {
+      alert((data && data.error) || 'Could not start checkout. Please try again.');
+      btn.disabled=false;btn.textContent=origText;
+    }
+  }).catch(function(){
+    alert('Could not reach the payment server. Please try again.');
+    btn.disabled=false;btn.textContent=origText;
+  });
 }
 </script>
 

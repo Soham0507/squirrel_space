@@ -1,0 +1,1 @@
+- [Stripe: client-owned account vs Replit connector](stripe-client-owned-account.md) — when the Stripe account belongs to the user's client (not the workspace), use raw `stripe` npm package with directly-provided secret keys, not Replit's Stripe connector.
