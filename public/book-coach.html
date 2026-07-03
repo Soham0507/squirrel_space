@@ -317,7 +317,7 @@ a.more:hover{color:var(--canary)}
 <div class="field"><label>How do you self-identify or describe your differences?</label><textarea id="f_identity" placeholder="In your own words — diagnosed, self-identified, exploring, or none of the above. There are no wrong answers."></textarea></div>
 <div class="field"><label>What's your primary reason for visiting Squirrel Space?</label><textarea id="f_reason" required placeholder="What brought you here today?"></textarea></div>
 <div class="field" style="display:flex;align-items:flex-start;gap:10px"><input id="f_member" type="checkbox" style="width:auto;margin-top:4px"><label for="f_member" style="font-weight:500;margin:0">Yes — make me a free Squirrel Space member (newsletter &amp; community updates).</label></div>
-<button class="btn btn-primary" style="width:100%;justify-content:center">Request my discovery call →</button><p class="center" style="margin-top:10px;font-size:.9rem;color:var(--muted)">Prefer to fill it offline? <a href="SquirrelSpace_Intake_Form.pdf" download>Download the intake form (PDF)</a> and email it to <b>emily@squirrel-space.com</b>.</p>
+<button class="btn btn-primary" style="width:100%;justify-content:center">Request my discovery call →</button><p class="center" id="ssPdfLine" style="margin-top:10px;font-size:.9rem;color:var(--muted)">Prefer to fill it offline? <a href="SquirrelSpace_Intake_Form.pdf" download>Download the intake form (PDF)</a> and email it to <b>emily@squirrel-space.com</b>.</p>
 <p class="center mt" style="color:var(--muted);font-size:13px">Your details go to our team at emily@squirrel-space.com (cc info@). Demo build — developer will wire to HubSpot/Calendar.</p>
 </form></div></div></section>
 <script>
@@ -380,6 +380,9 @@ function ssSubmitIntake(e){
     if(btn) btn.textContent='Become a member →';
     var mem=document.getElementById('f_member');
     if(mem){ mem.checked=true; }
+    var pdfLine=document.getElementById('ssPdfLine');
+    if(pdfLine){ pdfLine.innerHTML='Prefer to fill it offline? <a href="SquirrelSpace_Intake_Form.pdf" download>Download the membership form (PDF)</a> and email it to <b>emily@squirrel-space.com</b>.'; }
+    document.title='Become a member — Squirrel Space';
   }
 })();
 /* Prefill service from ?service= query param (set by home Featured Services cards) */
