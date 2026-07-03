@@ -11,14 +11,62 @@ const PORT = process.env.PORT || 5000;
 const PUBLIC_DIR = path.join(__dirname, "public");
 
 app.use(compression());
-app.use(express.json());
 
 /* ── PostgreSQL connection pool ── */
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
 
 /* ── Stripe client (client's own Stripe account) ── */
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "";
+const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "";
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
+
+/* Canonical public site URL — never trust the client-supplied Origin/Host
+   header for building Stripe redirect URLs. */
+const SITE_URL =
+  process.env.SITE_URL ||
+  (process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : "http://localhost:5000");
+
+/* ─────────────────────────────────────────────
+   STRIPE WEBHOOK — must be registered with the raw body,
+   BEFORE the global express.json() parser below.
+───────────────────────────────────────────── */
+app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), async (req, res) => {
+  if (!stripe || !STRIPE_WEBHOOK_SECRET) {
+    console.error("Stripe webhook received but STRIPE_WEBHOOK_SECRET is not configured");
+    return res.status(500).send("Webhook not configured");
+  }
+  let event;
+  try {
+    const sig = req.headers["stripe-signature"];
+    event = stripe.webhooks.constructEvent(req.body, sig, STRIPE_WEBHOOK_SECRET);
+  } catch (err) {
+    console.error("Stripe webhook signature verification failed:", err.message);
+    return res.status(400).send(`Webhook Error: ${err.message}`);
+  }
+
+  try {
+    if (event.type === "checkout.session.completed") {
+      const session = event.data.object;
+      const md = session.metadata || {};
+      const email = (session.customer_details && session.customer_details.email) || md.email;
+      if (email) {
+        await sendDonationReceipt({
+          email,
+          name: md.name || "there",
+          amount: md.totalAmount || md.amount || "",
+          frequency: md.frequency || "One time",
+          comment: md.comment || "",
+        });
+      }
+    }
+  } catch (err) {
+    console.error("Stripe webhook handling error:", err.message);
+  }
+
+  res.json({ received: true });
+});
+
+app.use(express.json());
 
 /* ── Config endpoint — exposes non-secret config to browser JS ── */
 app.get("/api/config.js", (req, res) => {
@@ -36,15 +84,30 @@ app.post("/api/create-checkout-session", async (req, res) => {
     return res.status(500).json({ ok: false, error: "Stripe is not configured (missing STRIPE_SECRET_KEY)" });
   }
   try {
-    const { amount, frequency, name, email, sponsorType, comment } = req.body || {};
+    const { amount, frequency, name, email, sponsorType, comment, coverFees } = req.body || {};
     const parsedAmount = parseFloat(amount);
     if (!parsedAmount || parsedAmount <= 0) {
       return res.status(400).json({ ok: false, error: "A valid donation amount is required" });
     }
 
+    /* Mirror the client-side fee estimate (ssUpdateFees) so the amount charged
+       matches what the donor saw when they checked "cover transaction fees". */
+    const feeAmount = /^y/i.test(coverFees || "") ? parsedAmount * 0.029 + 0.3 : 0;
+    const totalAmount = Math.round((parsedAmount + feeAmount) * 100) / 100;
+
     const isRecurring = /month/i.test(frequency || "");
-    const originHeader = req.headers.origin || `${req.protocol}://${req.get("host")}`;
     const description = [sponsorType, comment].filter(Boolean).join(" — ") || "Donation to Squirrel Space";
+
+    const metadata = {
+      name: name || "",
+      email: email || "",
+      sponsorType: sponsorType || "",
+      comment: comment || "",
+      frequency: frequency || "One time",
+      amount: String(parsedAmount),
+      coverFees: coverFees || "No",
+      totalAmount: String(totalAmount),
+    };
 
     const sessionParams = {
       mode: isRecurring ? "subscription" : "payment",
@@ -53,7 +116,7 @@ app.post("/api/create-checkout-session", async (req, res) => {
         {
           price_data: {
             currency: "usd",
-            unit_amount: Math.round(parsedAmount * 100),
+            unit_amount: Math.round(totalAmount * 100),
             product_data: {
               name: isRecurring ? "Monthly Donation to Squirrel Space" : "Donation to Squirrel Space",
               description,
@@ -63,8 +126,10 @@ app.post("/api/create-checkout-session", async (req, res) => {
           quantity: 1,
         },
       ],
-      success_url: `${originHeader}/donate.html?donation=success`,
-      cancel_url: `${originHeader}/donate.html?donation=cancelled`,
+      success_url: `${SITE_URL}/donate.html?donation=success`,
+      cancel_url: `${SITE_URL}/donate.html?donation=cancelled`,
+      metadata,
+      ...(isRecurring ? { subscription_data: { metadata } } : { payment_intent_data: { metadata } }),
     };
     if (email) sessionParams.customer_email = email;
 
@@ -317,34 +382,69 @@ const MESSAGES = {
   donation: "Thank you for your generous gift! Your support makes a real difference for our community.",
 };
 
+/* Shared donation receipt sender — invoked ONLY after Stripe confirms a real
+   payment succeeded (via the /api/stripe/webhook handler above), never on
+   form submission, so donors are never emailed a "thank you for your gift"
+   receipt for a payment that hasn't actually happened yet. */
+async function sendDonationReceipt({ email, name, amount, frequency, comment }) {
+  if (!email) return { ok: false, error: "Missing donor email" };
+  if (!RESEND_API_KEY) return { ok: false, error: "RESEND_API_KEY not configured" };
+
+  const visitorName = name || "there";
+  const subject = `Thank you for your gift, ${visitorName} \u2014 Squirrel Space`;
+  const msg = `Thank you for your generous gift of $${amount || "?"}! Your support makes a real difference for our neurodivergent community.`;
+  let attachments = [];
+  try {
+    const pdfBuf = await buildDonationPdf({
+      name: visitorName, amount: amount || "?",
+      frequency: frequency || "One time", comment: comment || "",
+    });
+    attachments = [{ filename: "Squirrel-Space-Gift-Receipt.pdf", content: pdfBuf.toString("base64") }];
+  } catch (pdfErr) {
+    console.error("PDF generation error:", pdfErr.message);
+  }
+
+  const body = [
+    `Hi ${visitorName},`, "", msg, "",
+    "With gratitude,",
+    "Emily & the Squirrel Space team",
+    "emily@squirrel-space.com | squirrel-space.com",
+  ].join("\n");
+
+  const payload = { from: FROM, to: [email], reply_to: "emily@squirrel-space.com", subject, text: body };
+  if (attachments.length) payload.attachments = attachments;
+
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const result = await response.json();
+  if (!response.ok) {
+    console.error("Resend error:", result);
+    return { ok: false, error: result.message || "Send failed" };
+  }
+  return { ok: true };
+}
+
 app.post("/api/confirm", async (req, res) => {
   try {
     const { type, email, first, last, name, amount, frequency, comment } = req.body || {};
     if (!email || !type || type === "sponsor_download") {
       return res.json({ ok: true, skipped: true });
     }
+    if (type === "donation") {
+      /* Donation receipts now fire from the Stripe webhook once payment is
+         actually confirmed — see /api/stripe/webhook and sendDonationReceipt. */
+      return res.json({ ok: true, skipped: true, reason: "donation receipts are sent after Stripe confirms payment" });
+    }
     if (!RESEND_API_KEY) {
       return res.json({ ok: false, error: "RESEND_API_KEY not configured" });
     }
 
     const visitorName = first ? first + (last ? " " + last : "") : name || "there";
-    let msg = MESSAGES[type] || "Thank you for connecting with Squirrel Space! We\u2019ll be in touch soon.";
-    let subject = "We received your message \u2014 Squirrel Space";
-    let attachments = [];
-
-    if (type === "donation") {
-      subject = `Thank you for your gift, ${visitorName} \u2014 Squirrel Space`;
-      msg = `Thank you for your generous gift of $${amount || "?"}! Your support makes a real difference for our neurodivergent community.`;
-      try {
-        const pdfBuf = await buildDonationPdf({
-          name: visitorName, amount: amount || "?",
-          frequency: frequency || "One time", comment: comment || "",
-        });
-        attachments = [{ filename: "Squirrel-Space-Gift-Receipt.pdf", content: pdfBuf.toString("base64") }];
-      } catch (pdfErr) {
-        console.error("PDF generation error:", pdfErr.message);
-      }
-    }
+    const msg = MESSAGES[type] || "Thank you for connecting with Squirrel Space! We\u2019ll be in touch soon.";
+    const subject = "We received your message \u2014 Squirrel Space";
 
     const body = [
       `Hi ${visitorName},`, "", msg, "",
@@ -354,7 +454,6 @@ app.post("/api/confirm", async (req, res) => {
     ].join("\n");
 
     const payload = { from: FROM, to: [email], reply_to: "emily@squirrel-space.com", subject, text: body };
-    if (attachments.length) payload.attachments = attachments;
 
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",

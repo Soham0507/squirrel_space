@@ -426,7 +426,7 @@ function ssDonate(e){
   fetch('/api/create-checkout-session',{
     method:'POST',
     headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({amount:amount,frequency:frequency,name:name,email:email,sponsorType:sponsorType,comment:comment})
+    body:JSON.stringify({amount:amount,frequency:frequency,name:name,email:email,sponsorType:sponsorType,comment:comment,coverFees:coverFees})
   }).then(function(r){return r.json();}).then(function(data){
     if(data && data.ok && data.url){
       window.location.href=data.url;
