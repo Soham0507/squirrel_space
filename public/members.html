@@ -329,6 +329,7 @@ a.more:hover{color:var(--canary)}
       <a href="squirrel-quiz.html" class="btn btn-primary">Take the Squirrel Quiz →</a>
       <button type="button" class="btn btn-leaf" id="selfIdBtn">I already know myself →</button>
       <a href="resources.html" class="btn btn-ghost">Browse Resources →</a>
+      <a href="book-coach.html?flow=member" class="btn">Become a member today →</a>
     </div>
     <p style="font-size:13px;color:#6b5c49;margin-top:14px;max-width:520px">Not sure where to start? Take the quiz to find your squirrel type — or self-identify, and we'll point you to the right resources and people.</p>
 
@@ -351,21 +352,16 @@ a.more:hover{color:var(--canary)}
   </div>
 </section>
 
-<!-- Community stories: real sample posts from the Acorn Wall, shown as community voices (not named testimonials) -->
+<!-- Community stories: real posts pulled live from the Acorn Wall (see #ss-voices-script below) -->
 <section class="section cream" id="community-voices">
   <div class="wrap">
     <div class="section-head"><span class="eyebrow">From the Acorn Wall</span><h2>Real voices from our community.</h2><p>Actual posts members have shared on our Acorn Wall — anonymous by design. This is what landing here sounds like.</p></div>
-    <div class="cards">
-      <div class="card"><p style="font-style:italic">"First discovery call — I finally booked it. Terrified but proud. 🌰"</p></div>
-      <div class="card"><p style="font-style:italic">"Found my people. The group gets it. I'm not too much here."</p></div>
-      <div class="card"><p style="font-style:italic">"Talked openly about what safety means to me today. Felt heard."</p></div>
-      <div class="card"><p style="font-style:italic">"A visual timer changed my whole morning routine."</p></div>
-      <div class="card"><p style="font-style:italic">"Loving this month's pick — the pacing is so ND-friendly."</p></div>
-      <div class="card"><p style="font-style:italic">"Shoutout to our volunteers at the last meetup 💛"</p></div>
+    <div class="cards" id="ssVoicesCards">
+      <div class="card"><p style="font-style:italic;color:#6b5c49">Loading recent posts…</p></div>
     </div>
     <div style="text-align:center;margin-top:28px">
       <a href="acorn-wall.html" class="btn btn-primary">Visit the Acorn Wall →</a>
-      <p style="font-size:13px;color:#6b5c49;margin-top:10px">Opens all community threads. <a href="https://www.squirrel-space.com/acorn-wall" style="color:var(--orange);font-weight:600">View the live wall on squirrel-space.com →</a></p>
+      <p style="font-size:13px;color:#6b5c49;margin-top:10px">Opens all community threads.</p>
     </div>
   </div>
 </section>
@@ -602,6 +598,28 @@ function ssCapture(type, fields){
   });
 })();
 
+</script>
+<script>
+/* Community voices — pulls real recent posts from the Acorn Wall (wall_posts table). */
+(function(){
+  var wrap=document.getElementById('ssVoicesCards');
+  if(!wrap) return;
+  function esc(s){ return (s||'').replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  fetch('/api/posts-recent?limit=6')
+    .then(function(r){ return r.json(); })
+    .then(function(posts){
+      if(!Array.isArray(posts) || !posts.length){
+        wrap.innerHTML='<div class="card" style="grid-column:1/-1;text-align:center"><p style="font-style:italic;color:#6b5c49">No posts yet — be the first to share on the Acorn Wall!</p></div>';
+        return;
+      }
+      wrap.innerHTML=posts.map(function(p){
+        return '<div class="card"><p style="font-style:italic">"'+esc(p.text)+'"</p><p style="font-size:12px;color:#6b5c49;margin-top:8px">— '+esc(p.author||'A member')+'</p></div>';
+      }).join('');
+    })
+    .catch(function(){
+      wrap.innerHTML='<div class="card" style="grid-column:1/-1;text-align:center"><p style="font-style:italic;color:#6b5c49">Couldn\'t load recent posts right now. <a href="acorn-wall.html">Visit the Acorn Wall →</a></p></div>';
+    });
+})();
 </script>
 <script>
 /* Self-identify funnel — mirrors the quiz end-screen routing.

@@ -251,6 +251,22 @@ app.get("/api/posts/:group", async (req, res) => {
   }
 });
 
+app.get("/api/posts-recent", async (req, res) => {
+  const limit = Math.min(parseInt(req.query.limit, 10) || 6, 20);
+  try {
+    const result = await db.query(
+      `SELECT author, group_id, body AS text, created_at AS time
+       FROM wall_posts WHERE group_id = ANY($1)
+       ORDER BY created_at DESC LIMIT $2`,
+      [ALLOWED_GROUPS, limit]
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error("posts-recent get error:", err.message);
+    res.status(500).json([]);
+  }
+});
+
 app.post("/api/posts/:group", async (req, res) => {
   const group = req.params.group;
   if (!ALLOWED_GROUPS.includes(group)) {
