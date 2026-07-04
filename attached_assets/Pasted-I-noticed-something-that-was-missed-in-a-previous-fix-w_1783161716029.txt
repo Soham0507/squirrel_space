@@ -1,0 +1,13 @@
+I noticed something that was missed in a previous fix (with the resource page - remember we need to combined the different filters for the resource page). 
+
+Here's the screenshot of something I think we talked about fixing in a previous call, but the filters for the resource page don't seem to work (there are two sets of filters instead of just 1. These should link to CMS file if you're trying to validate that they are "tagged" correctly). 
+
+A better way to do it might be to just have a search bar that connects to all the key words in the CMS file. The filters should really actually filter the content but I'm noticing that they don't actually select the appropriate resource boxes (FYI). The resources need to have more space to read the full description and the CMS file has the different ways to "tag" the type of resource. The flow is suppose to be user either takes squirrel step quiz or self-identifies - > choose types of resources (utilizing filter) OR search function -> page filters resources for users based on their search. Please add search term and update resources and add PDF's to the resource files taht are view only right n ow.
+
+I noticed that the update we planned to do for the resource page (missing PDFs) didnt go as planned (there are two independent sets of filters, one of which seems to filter randomly).
+
+The older version of the website (what your team did) does a way better job with the resource tagging & filtering. It's the same CMS file so not sure why the one from claude has filters that dont work and resources that dont have links or PDFs. The descriptions are too short (cant read and no "click to expand" option). I attached a screenshot of the type of filters & search experience I liked from the REquisor team. 
+
+The setup is basically the same though (or should be) in new website except I added additional data fields in the CMS file. 
+
+And, some of the resources from the new site dont have anything to click (no link or PDF). In CMS file, there are 2 tabs that really need to be combined into one and they both need to be connected, based on their tags, to the squirrel quiz AND the "i already have self identified" which also then needs to route to 1 set of filters that connect to CMS file. CMS is also attacheed as is the quiz. 
