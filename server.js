@@ -5,6 +5,7 @@ const fs = require("fs");
 const PDFDocument = require("pdfkit");
 const { Pool } = require("pg");
 const Stripe = require("stripe");
+const nodemailer = require("nodemailer");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -385,64 +386,113 @@ function buildDonationPdf(donor) {
 }
 
 /* ─────────────────────────────────────────────
-   EMAIL CONFIRMATION  (Resend)
+   EMAIL  (Gmail SMTP via nodemailer)
+   Secrets required: SMTP_USER, SMTP_PASS
+   SMTP_USER must be a Gmail address.
+   SMTP_PASS must be a Gmail App Password
+   (myaccount.google.com/apppasswords — 2FA required).
 ───────────────────────────────────────────── */
-const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
-const FROM = "Squirrel Space <emily@squirrel-space.com>";
+const SMTP_USER = process.env.SMTP_USER || "";
+const SMTP_PASS = process.env.SMTP_PASS || "";
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "emily@squirrel-space.com";
+const FROM_ADDRESS = `Squirrel Space <${SMTP_USER || "emily@squirrel-space.com"}>`;
 
-const MESSAGES = {
-  member: "Welcome to Squirrel Space! We\u2019re so glad you\u2019re here. Our team will follow up within 48 hours to help you find the right support.",
-  coach_request: "Your coaching request is in! We\u2019ll match you with the right coach and be in touch within 48 hours.",
-  contact: "Got your message! We\u2019ll get back to you within 48 hours.",
-  reach_out: "We received your reach-out and will be in touch within 48 hours. You\u2019re not alone.",
-  employer_inquiry: "Thank you for your interest in partnering with Squirrel Space! Our team will follow up within one business day.",
-  sponsor_request: "Thank you for your sponsorship interest! Our team will follow up within one business day to discuss next steps.",
-  donation: "Thank you for your generous gift! Your support makes a real difference for our community.",
+let mailer = null;
+if (SMTP_USER && SMTP_PASS) {
+  mailer = nodemailer.createTransport({
+    host: "smtp.gmail.com",
+    port: 587,
+    secure: false,
+    auth: { user: SMTP_USER, pass: SMTP_PASS },
+  });
+  mailer.verify().then(() => {
+    console.log("✉  Gmail SMTP ready");
+  }).catch((err) => {
+    console.warn("⚠  Gmail SMTP verify failed:", err.message);
+  });
+} else {
+  console.warn("⚠  SMTP_USER / SMTP_PASS not set — emails disabled");
+}
+
+async function sendMail({ to, subject, text, attachments }) {
+  if (!mailer) return { ok: false, error: "Email not configured (SMTP_USER/SMTP_PASS missing)" };
+  try {
+    await mailer.sendMail({
+      from: FROM_ADDRESS,
+      replyTo: ADMIN_EMAIL,
+      to,
+      subject,
+      text,
+      attachments,
+    });
+    return { ok: true };
+  } catch (err) {
+    console.error("sendMail error:", err.message);
+    return { ok: false, error: err.message };
+  }
+}
+
+const MEMBER_SUBJECTS = {
+  member:           "Welcome to Squirrel Space! 🐿️",
+  coach_request:    "Your coaching request is in — Squirrel Space",
+  contact:          "We got your message — Squirrel Space",
+  reach_out:        "We received your reach-out — Squirrel Space",
+  employer_inquiry: "Thanks for reaching out — Squirrel Space",
+  sponsor_request:  "Your sponsorship interest — Squirrel Space",
+  donation_intent:  "We received your donation info — Squirrel Space",
 };
 
-/* Shared donation receipt sender — invoked ONLY after Stripe confirms a real
-   payment succeeded (via the /api/stripe/webhook handler above), never on
-   form submission, so donors are never emailed a "thank you for your gift"
-   receipt for a payment that hasn't actually happened yet. */
+const MEMBER_MESSAGES = {
+  member: "Welcome to Squirrel Space! We\u2019re so glad you\u2019re here. Our team will follow up within 48\u2009hours to help you find the right support and connect you with your community.",
+  coach_request: "Your coaching request is in! We\u2019ll match you with the right coach and be in touch within 48\u2009hours.",
+  contact: "Got your message! We\u2019ll get back to you within 48\u2009hours.",
+  reach_out: "We received your reach-out and will be in touch within 48\u2009hours. You\u2019re not alone.",
+  employer_inquiry: "Thank you for your interest in partnering with Squirrel Space! Our team will follow up within one business day.",
+  sponsor_request: "Thank you for your sponsorship interest! Our team will follow up within one business day to discuss next steps.",
+  donation_intent: "We\u2019ve received your donation information and are preparing your Stripe checkout. Your receipt will be emailed once payment completes.",
+};
+
+/* Shared donation receipt — fires ONLY after Stripe confirms payment */
 async function sendDonationReceipt({ email, name, amount, frequency, comment }) {
   if (!email) return { ok: false, error: "Missing donor email" };
-  if (!RESEND_API_KEY) return { ok: false, error: "RESEND_API_KEY not configured" };
 
   const visitorName = name || "there";
-  const subject = `Thank you for your gift, ${visitorName} \u2014 Squirrel Space`;
-  const msg = `Thank you for your generous gift of $${amount || "?"}! Your support makes a real difference for our neurodivergent community.`;
+  const amtDisplay = amount ? `$${amount}` : "your gift";
+  const subject = `Your Squirrel Space gift receipt — ${amtDisplay}`;
+  const text = [
+    `Hi ${visitorName},`,
+    "",
+    `Thank you for your generous gift of ${amtDisplay}${frequency && frequency !== "One time" ? ` (${frequency})` : ""}! Your support makes a real difference for our neurodivergent community.`,
+    "",
+    comment ? `Your note: "${comment}"` : "",
+    "A PDF receipt is attached for your records.",
+    "",
+    "With so much gratitude,",
+    "Emily & the Squirrel Space team",
+    `${ADMIN_EMAIL} | squirrel-space.com`,
+  ].filter(l => l !== null).join("\n");
+
   let attachments = [];
   try {
     const pdfBuf = await buildDonationPdf({
       name: visitorName, amount: amount || "?",
       frequency: frequency || "One time", comment: comment || "",
     });
-    attachments = [{ filename: "Squirrel-Space-Gift-Receipt.pdf", content: pdfBuf.toString("base64") }];
+    attachments = [{ filename: "Squirrel-Space-Gift-Receipt.pdf", content: pdfBuf }];
   } catch (pdfErr) {
     console.error("PDF generation error:", pdfErr.message);
   }
 
-  const body = [
-    `Hi ${visitorName},`, "", msg, "",
-    "With gratitude,",
-    "Emily & the Squirrel Space team",
-    "emily@squirrel-space.com | squirrel-space.com",
-  ].join("\n");
+  const result = await sendMail({ to: email, subject, text, attachments });
 
-  const payload = { from: FROM, to: [email], reply_to: "emily@squirrel-space.com", subject, text: body };
-  if (attachments.length) payload.attachments = attachments;
+  /* Also notify admin */
+  await sendMail({
+    to: ADMIN_EMAIL,
+    subject: `💛 New donation received: ${amtDisplay} from ${visitorName}`,
+    text: `A donation of ${amtDisplay} (${frequency || "one time"}) was just confirmed via Stripe.\n\nDonor: ${visitorName}\nEmail: ${email}\nNote: ${comment || "—"}`,
+  }).catch(() => {});
 
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const result = await response.json();
-  if (!response.ok) {
-    console.error("Resend error:", result);
-    return { ok: false, error: result.message || "Send failed" };
-  }
-  return { ok: true };
+  return result;
 }
 
 app.post("/api/confirm", async (req, res) => {
@@ -452,39 +502,52 @@ app.post("/api/confirm", async (req, res) => {
       return res.json({ ok: true, skipped: true });
     }
     if (type === "donation") {
-      /* Donation receipts now fire from the Stripe webhook once payment is
-         actually confirmed — see /api/stripe/webhook and sendDonationReceipt. */
-      return res.json({ ok: true, skipped: true, reason: "donation receipts are sent after Stripe confirms payment" });
-    }
-    if (!RESEND_API_KEY) {
-      return res.json({ ok: false, error: "RESEND_API_KEY not configured" });
+      /* Full receipt fires from Stripe webhook after payment is confirmed.
+         Send a brief "we received your info" note now so the donor knows
+         something happened before they hit Stripe checkout. */
+      const visitorName = first ? first + (last ? " " + last : "") : name || "there";
+      await sendMail({
+        to: email,
+        subject: MEMBER_SUBJECTS.donation_intent,
+        text: [
+          `Hi ${visitorName},`,
+          "",
+          MEMBER_MESSAGES.donation_intent,
+          "",
+          "With gratitude,",
+          "Emily & the Squirrel Space team",
+          `${ADMIN_EMAIL} | squirrel-space.com`,
+        ].join("\n"),
+      });
+      return res.json({ ok: true });
     }
 
     const visitorName = first ? first + (last ? " " + last : "") : name || "there";
-    const msg = MESSAGES[type] || "Thank you for connecting with Squirrel Space! We\u2019ll be in touch soon.";
-    const subject = "We received your message \u2014 Squirrel Space";
+    const subject = MEMBER_SUBJECTS[type] || "We received your message — Squirrel Space";
+    const msg = MEMBER_MESSAGES[type] || "Thank you for connecting with Squirrel Space! We\u2019ll be in touch soon.";
 
-    const body = [
-      `Hi ${visitorName},`, "", msg, "",
+    const text = [
+      `Hi ${visitorName},`,
+      "",
+      msg,
+      "",
       "With gratitude,",
       "Emily & the Squirrel Space team",
-      "emily@squirrel-space.com | squirrel-space.com",
+      `${ADMIN_EMAIL} | squirrel-space.com`,
     ].join("\n");
 
-    const payload = { from: FROM, to: [email], reply_to: "emily@squirrel-space.com", subject, text: body };
+    const result = await sendMail({ to: email, subject, text });
 
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-
-    const result = await response.json();
-    if (!response.ok) {
-      console.error("Resend error:", result);
-      return res.json({ ok: false, error: result.message || "Send failed" });
+    /* Admin notification for new member joins */
+    if (type === "member") {
+      await sendMail({
+        to: ADMIN_EMAIL,
+        subject: `🐿️ New member joined: ${visitorName}`,
+        text: `A new member just submitted the intake form.\n\nName: ${visitorName}\nEmail: ${email}\n\nLog in to review: https://squirrel-space.com/book-coach.html`,
+      }).catch(() => {});
     }
-    res.json({ ok: true });
+
+    res.json(result);
   } catch (err) {
     console.error("Confirm email error:", err.message);
     res.json({ ok: false, error: err.message });
@@ -512,6 +575,6 @@ app.use((req, res) => {
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`Squirrel Space running on http://0.0.0.0:${PORT}`);
-  if (!RESEND_API_KEY)         console.warn("⚠  RESEND_API_KEY not set — emails disabled");
+  if (!mailer)                 console.warn("⚠  SMTP_USER/SMTP_PASS not set — emails disabled");
   if (!process.env.GOOGLE_CLIENT_ID) console.warn("⚠  GOOGLE_CLIENT_ID not set — Google Sign-In in standby");
 });
