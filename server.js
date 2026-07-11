@@ -501,32 +501,34 @@ app.post("/api/confirm", async (req, res) => {
     if (!email || !type || type === "sponsor_download") {
       return res.json({ ok: true, skipped: true });
     }
+    const visitorName = first ? first + (last ? " " + last : "") : name || "there";
+
     if (type === "donation") {
       /* Full receipt fires from Stripe webhook after payment is confirmed.
-         Send a brief "we received your info" note now so the donor knows
-         something happened before they hit Stripe checkout. */
-      const visitorName = first ? first + (last ? " " + last : "") : name || "there";
-      await sendMail({
-        to: email,
-        subject: MEMBER_SUBJECTS.donation_intent,
-        text: [
-          `Hi ${visitorName},`,
-          "",
-          MEMBER_MESSAGES.donation_intent,
-          "",
-          "With gratitude,",
-          "Emily & the Squirrel Space team",
-          `${ADMIN_EMAIL} | squirrel-space.com`,
-        ].join("\n"),
-      });
+         Send a "we received your info" note now so the donor knows something
+         happened before they reach Stripe checkout. */
+      const clientText = [
+        `Hi ${visitorName},`,
+        "",
+        MEMBER_MESSAGES.donation_intent,
+        "",
+        "With gratitude,",
+        "Emily & the Squirrel Space team",
+        `${ADMIN_EMAIL} | squirrel-space.com`,
+      ].join("\n");
+
+      await Promise.allSettled([
+        sendMail({ to: email,       subject: MEMBER_SUBJECTS.donation_intent, text: clientText }),
+        sendMail({ to: ADMIN_EMAIL, subject: `💛 Donation form submitted by ${visitorName}`,
+          text: `${visitorName} (${email}) just filled out the donation form and is heading to Stripe checkout.\n\nThey will receive a full receipt once payment is confirmed.` }),
+      ]);
       return res.json({ ok: true });
     }
 
-    const visitorName = first ? first + (last ? " " + last : "") : name || "there";
     const subject = MEMBER_SUBJECTS[type] || "We received your message — Squirrel Space";
     const msg = MEMBER_MESSAGES[type] || "Thank you for connecting with Squirrel Space! We\u2019ll be in touch soon.";
 
-    const text = [
+    const clientText = [
       `Hi ${visitorName},`,
       "",
       msg,
@@ -536,18 +538,23 @@ app.post("/api/confirm", async (req, res) => {
       `${ADMIN_EMAIL} | squirrel-space.com`,
     ].join("\n");
 
-    const result = await sendMail({ to: email, subject, text });
+    const ADMIN_LABELS = {
+      member:           `🐿️ New member joined: ${visitorName}`,
+      coach_request:    `📅 New coaching request from ${visitorName}`,
+      contact:          `📬 New contact form from ${visitorName}`,
+      reach_out:        `💬 New reach-out from ${visitorName}`,
+      employer_inquiry: `🏢 Employer inquiry from ${visitorName}`,
+      sponsor_request:  `🌟 Sponsor request from ${visitorName}`,
+    };
+    const adminSubject = ADMIN_LABELS[type] || `New form submission from ${visitorName}`;
+    const adminText = `${visitorName} (${email}) just submitted the ${type.replace(/_/g," ")} form.\n\nMessage sent to them:\n\n${clientText}`;
 
-    /* Admin notification for new member joins */
-    if (type === "member") {
-      await sendMail({
-        to: ADMIN_EMAIL,
-        subject: `🐿️ New member joined: ${visitorName}`,
-        text: `A new member just submitted the intake form.\n\nName: ${visitorName}\nEmail: ${email}\n\nLog in to review: https://squirrel-space.com/book-coach.html`,
-      }).catch(() => {});
-    }
+    await Promise.allSettled([
+      sendMail({ to: email,       subject, text: clientText }),
+      sendMail({ to: ADMIN_EMAIL, subject: adminSubject, text: adminText }),
+    ]);
 
-    res.json(result);
+    res.json({ ok: true });
   } catch (err) {
     console.error("Confirm email error:", err.message);
     res.json({ ok: false, error: err.message });
