@@ -409,13 +409,14 @@ function ssRenderWallGoogleBtn(){
   }
   var tryRender=function(){
     try{
-      google.accounts.id.initialize({ client_id:cid, callback:function(resp){
+      google.accounts.id.initialize({ client_id:cid, auto_select:true, callback:function(resp){
         ssHandleGoogleSignIn(resp);
         ssUser=ssLoadUser();
         ssApplyAuthUI(); ssRenderGroups();
         if(ssCurrent) ssOpenThread(ssCurrent);
       }});
       google.accounts.id.renderButton(btn,{theme:'outline',size:'large',text:'signin_with',width:260});
+      google.accounts.id.prompt(); /* trigger One Tap for returning users */
     }catch(e){ setTimeout(tryRender,300); }
   };
   tryRender();
@@ -623,7 +624,7 @@ function ssCapture(type, fields){
         '</div>'+
         '<label class="ss-terms-check"><input type="checkbox" id="ss-terms-ck"> I have read and agree to the Terms of Service and Privacy Policy.</label>'+
         '<div id="ss-terms-actions" style="display:none;margin-top:16px">'+
-          '<p style="font-size:13px;color:#5a4a3a;font-weight:600;margin-bottom:10px">Create a free account to post on the Acorn Wall and join as a member.</p>'+
+          '<p style="font-size:13px;color:#5a4a3a;font-weight:600;margin-bottom:10px">Sign in or create a free account to post on the Acorn Wall and join as a member.</p>'+
           '<div id="ss-google-btn" style="display:flex;justify-content:center;min-height:44px;margin-bottom:10px"></div>'+
           '<p id="ss-google-loading" style="text-align:center;color:#888;font-size:13px;display:none">Loading sign-in…</p>'+
           '<button id="ss-terms-guest" class="btn btn-ghost" style="width:100%;justify-content:center;font-size:13px">Browse as guest (no account)</button>'+
@@ -648,8 +649,8 @@ function ssCapture(type, fields){
     document.getElementById('ss-google-loading') && (document.getElementById('ss-google-loading').style.display='block');
     var tryRender = function(){
       try{
-        google.accounts.id.initialize({ client_id: cid, callback: ssHandleGoogleSignIn });
-        google.accounts.id.renderButton(btn, { theme:'outline', size:'large', text:'signup_with', width:260 });
+        google.accounts.id.initialize({ client_id: cid, callback: ssHandleGoogleSignIn, auto_select: true });
+        google.accounts.id.renderButton(btn, { theme:'outline', size:'large', text:'signin_with', width:260 });
         document.getElementById('ss-google-loading') && (document.getElementById('ss-google-loading').style.display='none');
       }catch(e){ setTimeout(tryRender, 300); }
     };
@@ -664,9 +665,15 @@ function ssCapture(type, fields){
       var pl = JSON.parse(atob(pad));
       var user = { name: pl.name||pl.email, email: pl.email, picture: pl.picture||'', provider:'google' };
       localStorage.setItem('ss_user', JSON.stringify(user));
+      localStorage.setItem('ss_terms_accepted','1');
       /* Save/update server-side member record — persists across devices */
       fetch('/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({name:user.name,email:user.email,picture:user.picture})
+      }).then(function(r){return r.json();}).then(function(res){
+        /* isNew=false means returning member — no extra steps needed */
+        if(res.ok && res.isNew){
+          console.log('Welcome, new member:', user.name);
+        }
       }).catch(function(){});
       ssDismissTerms();
       try{ window.dispatchEvent(new CustomEvent('ss-signed-in', { detail: user })); }catch(e){}
