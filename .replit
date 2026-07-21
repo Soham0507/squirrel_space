@@ -37,3 +37,8 @@ externalPort = 80
 [deployment]
 deploymentTarget = "autoscale"
 run = ["node", "server.js"]
+
+[userenv]
+
+[userenv.shared]
+GOOGLE_CLIENT_ID = "966870102724-21n28orklb15e28dcl493pnrmr5ajttd.apps.googleusercontent.com"
