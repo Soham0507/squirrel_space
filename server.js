@@ -7,6 +7,7 @@ const { Pool } = require("pg");
 const Stripe = require("stripe");
 const nodemailer = require("nodemailer");
 const { OAuth2Client } = require("google-auth-library");
+const crypto = require("crypto");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -77,7 +78,8 @@ app.use(express.json());
 app.get("/api/config.js", (req, res) => {
   const clientId = process.env.GOOGLE_CLIENT_ID || "";
   res.type("application/javascript").send(
-    `window.SS_GOOGLE_CLIENT_ID=${JSON.stringify(clientId)};`
+    `window.SS_GOOGLE_CLIENT_ID=${JSON.stringify(clientId)};` +
+    `(function(){var s=document.createElement("script");s.src="/analytics.js";s.defer=true;document.head.appendChild(s);}());`
   );
 });
 
@@ -168,6 +170,11 @@ app.post("/api/auth/google", async (req, res) => {
     const email = payload.email.toLowerCase();
     const name = String(payload.name || payload.email).slice(0, 200);
     const picture = typeof payload.picture === "string" ? payload.picture.slice(0, 2000) : "";
+    const analyticsId = crypto
+      .createHmac("sha256", process.env.SESSION_SECRET)
+      .update(email)
+      .digest("hex")
+      .slice(0, 24);
     const result = await db.query(
       `INSERT INTO members (email, name, picture, provider, first_seen, last_seen)
        VALUES ($1, $2, $3, 'google', NOW(), NOW())
@@ -187,6 +194,7 @@ app.post("/api/auth/google", async (req, res) => {
         name: row.name,
         picture: row.picture,
         provider: row.provider,
+        analyticsId,
         firstSeen: row.first_seen,
         lastSeen: row.last_seen,
       },
