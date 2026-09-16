@@ -6,10 +6,12 @@ const PDFDocument = require("pdfkit");
 const { Pool } = require("pg");
 const Stripe = require("stripe");
 const nodemailer = require("nodemailer");
+const { OAuth2Client } = require("google-auth-library");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 const PUBLIC_DIR = path.join(__dirname, "public");
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || "");
 
 app.use(compression());
 
@@ -148,13 +150,24 @@ app.post("/api/create-checkout-session", async (req, res) => {
    MEMBER REGISTRY  (PostgreSQL: members table)
 ───────────────────────────────────────────── */
 
-/* Register / update a member after Google sign-in */
-app.post("/api/auth/register", async (req, res) => {
-  const { name, email, picture } = req.body || {};
-  if (!email || !name) {
-    return res.status(400).json({ ok: false, error: "name and email required" });
+/* Verify Google identity, then create or recognize the member. */
+app.post("/api/auth/google", async (req, res) => {
+  const credential = typeof req.body?.credential === "string" ? req.body.credential : "";
+  if (!credential || credential.length > 10000 || !process.env.GOOGLE_CLIENT_ID) {
+    return res.status(400).json({ ok: false, error: "A valid Google sign-in is required" });
   }
   try {
+    const ticket = await googleClient.verifyIdToken({
+      idToken: credential,
+      audience: process.env.GOOGLE_CLIENT_ID,
+    });
+    const payload = ticket.getPayload();
+    if (!payload?.email || !payload.email_verified) {
+      return res.status(401).json({ ok: false, error: "Google email is not verified" });
+    }
+    const email = payload.email.toLowerCase();
+    const name = String(payload.name || payload.email).slice(0, 200);
+    const picture = typeof payload.picture === "string" ? payload.picture.slice(0, 2000) : "";
     const result = await db.query(
       `INSERT INTO members (email, name, picture, provider, first_seen, last_seen)
        VALUES ($1, $2, $3, 'google', NOW(), NOW())
@@ -163,7 +176,7 @@ app.post("/api/auth/register", async (req, res) => {
              picture   = EXCLUDED.picture,
              last_seen = NOW()
        RETURNING *, (xmax = 0) AS is_new`,
-      [email.toLowerCase(), name, picture || ""]
+      [email, name, picture]
     );
     const row = result.rows[0];
     res.json({
@@ -179,8 +192,8 @@ app.post("/api/auth/register", async (req, res) => {
       },
     });
   } catch (err) {
-    console.error("register error:", err.message);
-    res.status(500).json({ ok: false, error: err.message });
+    console.error("google auth error:", err.name);
+    res.status(401).json({ ok: false, error: "Google sign-in could not be verified" });
   }
 });
 

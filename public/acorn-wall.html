@@ -624,7 +624,8 @@ function ssCapture(type, fields){
         '</div>'+
         '<label class="ss-terms-check"><input type="checkbox" id="ss-terms-ck"> I have read and agree to the Terms of Service and Privacy Policy.</label>'+
         '<div id="ss-terms-actions" style="display:none;margin-top:16px">'+
-          '<p style="font-size:13px;color:#5a4a3a;font-weight:600;margin-bottom:10px">Sign in or create a free account to post on the Acorn Wall and join as a member.</p>'+
+          '<p style="font-size:14px;color:#5a4a3a;font-weight:700;margin-bottom:4px">Returning member?</p>'+
+          '<p style="font-size:13px;color:#6b5b4b;margin-bottom:10px">Log in with the same Google account you used before. We’ll recognize your membership automatically.</p>'+
           '<div id="ss-google-btn" style="display:flex;justify-content:center;min-height:44px;margin-bottom:10px"></div>'+
           '<p id="ss-google-loading" style="text-align:center;color:#888;font-size:13px;display:none">Loading sign-in…</p>'+
           '<button id="ss-terms-guest" class="btn btn-ghost" style="width:100%;justify-content:center;font-size:13px">Browse as guest (no account)</button>'+
@@ -659,24 +660,18 @@ function ssCapture(type, fields){
 
   function ssHandleGoogleSignIn(resp){
     try{
-      var parts = resp.credential.split('.');
-      var pad = parts[1].replace(/-/g,'+').replace(/_/g,'/');
-      while(pad.length%4) pad+='=';
-      var pl = JSON.parse(atob(pad));
-      var user = { name: pl.name||pl.email, email: pl.email, picture: pl.picture||'', provider:'google' };
-      localStorage.setItem('ss_user', JSON.stringify(user));
-      localStorage.setItem('ss_terms_accepted','1');
-      /* Save/update server-side member record — persists across devices */
-      fetch('/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({name:user.name,email:user.email,picture:user.picture})
+      fetch('/api/auth/google',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({credential:resp.credential})
       }).then(function(r){return r.json();}).then(function(res){
-        /* isNew=false means returning member — no extra steps needed */
-        if(res.ok && res.isNew){
-          console.log('Welcome, new member:', user.name);
-        }
-      }).catch(function(){});
-      ssDismissTerms();
-      try{ window.dispatchEvent(new CustomEvent('ss-signed-in', { detail: user })); }catch(e){}
+        if(!res.ok || !res.user) throw new Error('Sign-in failed');
+        localStorage.setItem('ss_user', JSON.stringify(res.user));
+        localStorage.setItem('ss_terms_accepted','1');
+        ssDismissTerms();
+        try{ window.dispatchEvent(new CustomEvent('ss-signed-in', { detail: res.user })); }catch(e){}
+      }).catch(function(){
+        var msg=document.getElementById('ss-google-loading');
+        if(msg){ msg.style.display='block'; msg.textContent='We couldn’t verify that Google sign-in. Please try again.'; }
+      });
     }catch(e){ console.warn('Google sign-in parse failed', e); }
   }
 

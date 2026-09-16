@@ -12,6 +12,7 @@
   "dependencies": {
     "compression": "^1.8.1",
     "express": "^5.2.1",
+    "google-auth-library": "^10.9.1",
     "nodemailer": "^9.0.1",
     "pdfkit": "^0.19.1",
     "pg": "^8.22.0",
