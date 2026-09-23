@@ -74,12 +74,27 @@ app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), async
 
 app.use(express.json());
 
-/* ── Config endpoint — exposes non-secret config to browser JS ── */
+/* ── Config endpoint — exposes non-secret config to browser JS ──
+   Also bootstraps Google Analytics (gtag.js), which owns all website
+   behavior analytics — pageviews/sessions/sources plus the custom events
+   sent from analytics.js. This must run before analytics.js (which loads
+   with `defer`) so `window.gtag` already exists by the time it fires. */
 app.get("/api/config.js", (req, res) => {
   const clientId = process.env.GOOGLE_CLIENT_ID || "";
+  const gaId = process.env.GA_MEASUREMENT_ID || "";
   res.type("application/javascript").send(
     `window.SS_GOOGLE_CLIENT_ID=${JSON.stringify(clientId)};` +
-    `(function(){var s=document.createElement("script");s.src="/analytics.js";s.defer=true;document.head.appendChild(s);}());`
+    `window.dataLayer=window.dataLayer||[];` +
+    `function gtag(){window.dataLayer.push(arguments);}` +
+    `window.gtag=gtag;` +
+    `gtag("js",new Date());` +
+    (gaId ? `gtag("config",${JSON.stringify(gaId)});` : "") +
+    `(function(){` +
+      (gaId
+        ? `var g=document.createElement("script");g.src="https://www.googletagmanager.com/gtag/js?id="+${JSON.stringify(gaId)};g.async=true;document.head.appendChild(g);`
+        : "") +
+      `var s=document.createElement("script");s.src="/analytics.js";s.defer=true;document.head.appendChild(s);` +
+    `}());`
   );
 });
 
@@ -605,4 +620,5 @@ app.listen(PORT, "0.0.0.0", () => {
   console.log(`Squirrel Space running on http://0.0.0.0:${PORT}`);
   if (!mailer)                 console.warn("⚠  SMTP_USER/SMTP_PASS not set — emails disabled");
   if (!process.env.GOOGLE_CLIENT_ID) console.warn("⚠  GOOGLE_CLIENT_ID not set — Google Sign-In in standby");
+  if (!process.env.GA_MEASUREMENT_ID) console.warn("⚠  GA_MEASUREMENT_ID not set — Google Analytics in standby");
 });

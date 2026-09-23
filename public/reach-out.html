@@ -307,6 +307,7 @@ img{max-width:100%;display:block}
 a.more{color:var(--canary-d)}
 a.more:hover{color:var(--canary)}
 </style><title>Request a reach-out — Squirrel Space</title>  <script src="/api/config.js"></script>
+  <script src="/account.js" defer></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head><body data-page="">
 <section class="page-hero"><div class="wrap page-hero-in"><span class="eyebrow">Not sure where to start?</span><h1>Request a reach-out.</h1><p class="lead">Tell us a little about you and the Squirrel Space team will reach out within one week to match you with the right coach and support.</p></div></section>
@@ -327,7 +328,7 @@ function ssReach(e){e.preventDefault();
 <script>
 /* === SQUIRREL SPACE DATA CAPTURE === */
 /* Paste your Google Apps Script Web App URL between the quotes (see CAPTURE_GoogleAppsScript.gs). */
-var SS_CAPTURE_URL = "https://script.google.com/macros/s/AKfycby-kJWnRSQnoGkeCp7MFouJdDElphGeZr-Tka7QukqsBGfDHTm6h-FdrU5XhRBtTRIZ/exec";
+var SS_CAPTURE_URL = "https://script.google.com/macros/s/AKfycbx9fzCpTpeie7iMjXCBhZp3B2mZzP3CjYsQXrtxXwkVa0_V99ssrOqiuX8HpIAh2tRd/exec";
 function ssCapture(type, fields){
   try{
     var payload = Object.assign({type:type, page:location.href, referrer:document.referrer}, fields||{});

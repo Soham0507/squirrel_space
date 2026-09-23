@@ -1,8 +1,11 @@
+/* Google Analytics (GA4) owns website behavior analytics. Standard reporting
+   (users, sessions, pages, sources/referrals, engagement) comes from gtag.js
+   itself (bootstrapped in /api/config.js); this file sends the site's custom
+   behavioral events through that same `gtag()` call. The Google Sheet / Apps
+   Script capture layer (ssCapture, /api/confirm) stays focused on structured
+   operational records (registrations, forms, requests) and is untouched. */
 (function () {
   "use strict";
-
-  var originalFetch = window.fetch.bind(window);
-  var pending = [];
 
   function currentMember() {
     try {
@@ -28,47 +31,39 @@
     return clean;
   }
 
-  function send(name, data) {
+  function track(name, data) {
     var member = currentMember();
     var properties = cleanData(data);
     properties.auth_state = member ? "member" : "anonymous";
     if (member) properties.member_id = member.analyticsId;
-    try {
-      if (window.umami && typeof window.umami.track === "function") {
-        window.umami.track(name, properties);
-        return true;
-      }
-    } catch (_) {}
-    return false;
-  }
-
-  function track(name, data) {
-    if (!send(name, data)) {
-      pending.push([name, data]);
-      if (pending.length > 30) pending.shift();
+    if (typeof window.gtag === "function") {
+      window.gtag("event", name, properties);
     }
   }
 
-  function flush() {
-    if (!window.umami || typeof window.umami.track !== "function") return;
-    var events = pending.splice(0);
-    events.forEach(function (event) {
-      send(event[0], event[1]);
-    });
-  }
-
   window.ssTrack = track;
-  var flushTimer = setInterval(flush, 1000);
-  setTimeout(function () {
-    clearInterval(flushTimer);
-    flush();
-  }, 15000);
+
+  /* ---- GA4 User-ID: stitches pre-login (anonymous, client_id-only) activity
+     to post-login activity under the same opaque analyticsId, so GA's own
+     User-ID reporting can show one continuous journey without ever knowing
+     the member's email. Applies to ALL subsequent hits (including GA's own
+     automatic pageviews/events), not just the custom events above. Cleared
+     on sign-out so a later anonymous session on the same device doesn't
+     keep inheriting the previous member's id. ---- */
+  function syncUserId() {
+    if (typeof window.gtag !== "function") return;
+    var member = currentMember();
+    window.gtag("set", { user_id: member ? member.analyticsId : null });
+  }
+  syncUserId();
+  window.addEventListener("ss-signed-out", syncUserId);
 
   function pageName() {
     var path = location.pathname.split("/").pop() || "home.html";
     return path.replace(/\.html$/, "") || "home";
   }
 
+  /* ---- visit context (supplements GA's own session/new-vs-returning data) ---- */
   try {
     if (!sessionStorage.getItem("ss_analytics_visit_context")) {
       var hasVisitedBefore = localStorage.getItem("ss_analytics_seen") === "1";
@@ -81,6 +76,76 @@
     }
   } catch (_) {}
 
+  /* ---- member_prompt_viewed: the first-visit welcome/become-a-member modal ---- */
+  (function () {
+    var announced = false;
+    function announce() {
+      if (announced) return;
+      announced = true;
+      track("member_prompt_viewed", { page: pageName() });
+    }
+    if (document.getElementById("ss-terms-ov")) { announce(); return; }
+    var observer = new MutationObserver(function () {
+      if (document.getElementById("ss-terms-ov")) {
+        announce();
+        observer.disconnect();
+      }
+    });
+    observer.observe(document.body || document.documentElement, { childList: true, subtree: true });
+    setTimeout(function () { observer.disconnect(); }, 20000);
+  })();
+
+  /* ---- member_signup_started: visitor agrees to terms inside that modal,
+     revealing the Google button (the modal explicitly frames this as
+     "New here? This will create your free membership") ---- */
+  document.addEventListener(
+    "change",
+    function (event) {
+      var el = event.target;
+      if (el && el.id === "ss-terms-ck" && el.checked) {
+        track("member_signup_started", { page: pageName() });
+      }
+    },
+    true
+  );
+
+  /* ---- form_started / form_submitted ---- */
+  var startedForms = typeof WeakSet === "function" ? new WeakSet() : null;
+  document.addEventListener(
+    "focusin",
+    function (event) {
+      var form = event.target && event.target.closest && event.target.closest("form");
+      if (!form) return;
+      if (startedForms) {
+        if (startedForms.has(form)) return;
+        startedForms.add(form);
+      } else {
+        if (form.dataset.ssStarted) return;
+        form.dataset.ssStarted = "1";
+      }
+      track("form_started", {
+        page: pageName(),
+        form: form.id || form.getAttribute("name") || pageName(),
+      });
+    },
+    true
+  );
+
+  document.addEventListener(
+    "submit",
+    function (event) {
+      var form = event.target;
+      var flow = new URLSearchParams(location.search).get("flow");
+      track("form_submitted", {
+        page: pageName(),
+        form: form.id || form.getAttribute("name") || pageName(),
+        intent: flow === "member" ? "become_member" : "general",
+      });
+    },
+    true
+  );
+
+  /* ---- CTA clicks ---- */
   function safeDestination(anchor) {
     try {
       var url = new URL(anchor.href, location.href);
@@ -115,20 +180,12 @@
     true
   );
 
-  document.addEventListener(
-    "submit",
-    function (event) {
-      var form = event.target;
-      var flow = new URLSearchParams(location.search).get("flow");
-      track("form_submit", {
-        page: pageName(),
-        form: form.id || form.getAttribute("name") || pageName(),
-        intent: flow === "member" ? "become_member" : "general",
-      });
-    },
-    true
-  );
-
+  /* ---- returning_member_login_selected / login_completed / member_signup_completed ----
+     returning_member_login_selected fires from account.js (the persistent
+     nav "Sign in" control, explicitly framed as the returning-member route).
+     login_completed / member_signup_completed fire here once the server
+     confirms whether the Google identity resolved to an existing member. */
+  var originalFetch = window.fetch.bind(window);
   window.fetch = function (input, init) {
     var url = typeof input === "string" ? input : input && input.url;
     var request = originalFetch(input, init);
@@ -149,7 +206,8 @@
             saved.provider = "google";
             localStorage.setItem("ss_user", JSON.stringify(saved));
           } catch (_) {}
-          track(result.isNew ? "member_signup" : "member_login", {
+          syncUserId();
+          track(result.isNew ? "member_signup_completed" : "login_completed", {
             page: pageName(),
             method: "google",
           });

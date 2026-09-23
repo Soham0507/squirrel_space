@@ -12,13 +12,15 @@ var SCHEMA = {
   reach_out: { tab: 'ReachOut',
     headers: ['Timestamp','Name','Email','Topic','Message','Coach','Source'] },
   employer_inquiry: { tab: 'EmployerInquiries',
-    headers: ['Timestamp','Organization','Contact','Email','Interest','Desired tier','Seats','Est value','Source'] },
+    headers: ['Timestamp','Organization','Contact','Email','Interest','Message','Desired tier','Seats','Est value','Source'] },
   sponsor_request: { tab: 'SponsorRequests',
     headers: ['Timestamp','Name','Organization','Email','Phone','Campaign / fund','Tier','Notes','Status','Source'] },
   sponsor_download: { tab: 'SponsorDownloads',
     headers: ['Timestamp','Name','Email','Asset','Source'] },
   donation: { tab: 'Donations',
-    headers: ['Timestamp','Name','Email','Sponsor type','Amount','Frequency','Cover fees','Campaign / label','Status','Source'] }
+    headers: ['Timestamp','Name','Email','Sponsor type','Amount','Frequency','Cover fees','Campaign / label','Status','Source'] },
+  quiz_lead: { tab: 'QuizLeads',
+    headers: ['Timestamp','Email','Squirrel type','Self ID','Interests','Other description','Source'] }
 };
 
 /* ---------- Web app entry points ---------- */
@@ -95,6 +97,10 @@ function _rowFor(type, conf, f) {
     'Frequency': f.frequency || 'One time',
     'Cover fees': f.coverFees || 'No',
     'Status': f.status || 'New',
+    'Squirrel type': f.squirrelType || '',
+    'Self ID': f.selfId || '',
+    'Interests': f.interests || '',
+    'Other description': f.otherDescription || '',
     'Source': f.source || type
   };
   return conf.headers.map(function(h){ return (h in map) ? map[h] : ''; });

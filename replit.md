@@ -27,5 +27,18 @@ Express server so the site can be previewed and published on Replit.
 - HubSpot/Slack/Notion integrations and Stripe donations are documented in the
   handoff but not wired up.
 
+## Analytics
+- Google Analytics (GA4) owns all website behavior analytics — pageviews,
+  sessions, pages, sources/referrals, and engagement come from `gtag.js`
+  itself; `public/analytics.js` sends custom behavioral events (member
+  prompts/signup/login, form starts/submits, CTA clicks, donation checkout
+  starts, scroll depth) through that same `gtag()` call. `GA_MEASUREMENT_ID`
+  (a `G-XXXXXXX` id) is currently unset — set it as a secret to activate GA;
+  until then `/api/config.js` skips loading `gtag.js` and events are dropped
+  silently (no queuing/retry — see `server.js`'s `/api/config.js` route).
+- Umami has been removed. The Google Sheet / Apps Script capture layer
+  (`ssCapture`, `/api/confirm`) is unrelated to this and still handles
+  structured operational records (registrations, forms, requests).
+
 ## User preferences
 - (none recorded yet)
